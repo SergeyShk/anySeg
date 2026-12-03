@@ -547,7 +547,7 @@ impl Splitter<'_> {
         if !candidate && !stars && !emoticon {
             return (index, false);
         }
-        self.end_at_mark(index, words, unpaired, candidate, stars, emoticon)
+        self.end_at_mark(index, words, candidate, stars, emoticon)
     }
 
     /// The same for a token that can end a sentence, which most tokens are not
@@ -556,7 +556,6 @@ impl Splitter<'_> {
         &self,
         index: usize,
         words: bool,
-        unpaired: bool,
         candidate: bool,
         stars: bool,
         emoticon: bool,
@@ -662,12 +661,14 @@ impl Splitter<'_> {
                 && self.starts(last + 1, false)
                 && (self.ends(index)
                     || self.not_initial(index, last + 1)
-                    // A lowercase abbreviation that is also a word: «отвечал им. Когда же», unlike «школа им. Пушкина»;
-                    // in brackets and before quotes it refers to a title: «(см. Как работать)», «с. г. "О законе"»
-                    || (unpaired
-                        && !piece.contains(char::is_uppercase)
+                    // A lowercase abbreviation, or only a letter where names start with such words: «отвечал им. Когда же»,
+                    // unlike «школа им. Пушкина»; in brackets and before quotes it refers to a title: «(см. Как работать)»
+                    || (!piece.contains(char::is_uppercase)
+                        && (self.tables.conventions.abbreviations_before_openers
+                            || piece.chars().count() == 2)
                         && self.piece(last + 1).starts_with(is_alpha)
-                        && self.opener(last + 1)))
+                        && self.opener(last + 1)
+                        && !self.in_brackets(index)))
                 && !self.final_abbreviation_goes_on(index)
                 // A bracket after such an abbreviation explains it: «Gold Inc. (FCX)», «12 ene. (EFE)»
                 && (!self.tables.conventions.written_final_abbreviations
@@ -927,6 +928,19 @@ impl Splitter<'_> {
         false
     }
 
+    /// Whether a round bracket opened in the current sentence before `index` is still open
+    fn in_brackets(&self, index: usize) -> bool {
+        let mut open = 0usize;
+        for position in self.sentence..index {
+            match self.piece(position) {
+                "(" => open += 1,
+                ")" => open = open.saturating_sub(1),
+                _ => {}
+            }
+        }
+        open > 0
+    }
+
     /// Whether the first word from `next` is one that seldom follows an initial or an abbreviation: «El», «Когда»
     fn opener(&self, next: usize) -> bool {
         !self.tables.sentence_openers.is_empty()
@@ -970,6 +984,7 @@ impl Splitter<'_> {
                 && index > self.sentence
                 && letter.is_uppercase()
                 && opener()
+                && !self.in_brackets(index)
                 // The first item of a series after a colon stays with its text: «EXPONEN: I. La empresa»
                 && !(self.tables.conventions.roman_items
                     && self.piece(index - 1) == ":"
@@ -1284,9 +1299,19 @@ mod tests {
             "Законспектируйте статью (см. Как работать с конспектом).",
             "Закон от 18 мая с. г. «О внесении изменений» принят.",
             "Таковы рассказы Э. По.",
+            "Так писал Маркс (Энгельс Ф. Об искусстве).",
         ] {
             assert_eq!(sentences(text), [text]);
         }
+        // Only a bracket of this sentence counts
+        assert_eq!(
+            sentences("Из латыни (fium, что значит «нить». Он не отвечал им. Когда же"),
+            [
+                "Из латыни (fium, что значит «нить».",
+                "Он не отвечал им.",
+                "Когда же"
+            ]
+        );
         assert_eq!(
             sentences("Это витамин В. Он полезен."),
             ["Это витамин В.", "Он полезен."]
@@ -2227,6 +2252,13 @@ mod spanish {
     #[test]
     fn initials_and_words_after_them() {
         whole("Vino J. L. Borges.");
+        // A lowercase abbreviation goes on before such a word, as names and addresses start with articles; a lowercase
+        // letter does not
+        whole("Vive en la av. La Marina.");
+        assert_eq!(
+            sentences("Buscó avena con h. No la halló."),
+            ["Buscó avena con h.", "No la halló."]
+        );
         whole("Lo dijo M. De la Cruz.");
         assert_eq!(
             sentences("El rey Juan Carlos I. Su hijo reina."),

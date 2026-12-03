@@ -26,3 +26,5 @@ fold_marks = U+0300 U+0301
 degree_letters = CFС
 # Cyrillic letters typed for Roman ones in the numbers of chapters and stanzas: «Х», «ХІ»
 roman_lookalikes = ХX ІI
+# Any lowercase abbreviation ends a sentence before a word of sentence_openers.txt: «отвечал им. Когда же»
+openers_after = abbreviations

@@ -155,6 +155,8 @@ pub(crate) struct Conventions {
     /// The capitals in the list of final abbreviations are as written, and an abbreviation does not end a sentence
     /// before the capital letter that makes one of them
     pub(crate) written_final_abbreviations: bool,
+    /// Any lowercase abbreviation ends a sentence before a word of `sentence_openers`, not only a single letter
+    pub(crate) abbreviations_before_openers: bool,
     /// Endings of grammatical forms, which make a rhyme with one more letter
     pub(crate) weak_rhymes: Vec<String>,
     /// Letters of the script of the language that stand for the Roman ones they look like, with them
@@ -196,6 +198,7 @@ impl Default for Conventions {
             capitals_need_context: false,
             inverted_marks: false,
             written_final_abbreviations: false,
+            abbreviations_before_openers: false,
             weak_rhymes: Vec::new(),
             roman_lookalikes: Vec::new(),
         }
@@ -339,6 +342,9 @@ impl Conventions {
                     conventions.capitals_need_context = flag("context", "any");
                 }
                 "inverted_marks" => conventions.inverted_marks = flag("yes", "no"),
+                "openers_after" => {
+                    conventions.abbreviations_before_openers = flag("abbreviations", "letters");
+                }
                 "final_abbreviations" => {
                     conventions.written_final_abbreviations = flag("written", "any_case");
                 }
