@@ -2180,6 +2180,10 @@ mod spanish {
         assert_eq!(tokens("DR. Juan Pérez"), ["DR.", "Juan", "Pérez"]);
         assert_eq!(tokens("La Col. Roma"), ["La", "Col.", "Roma"]);
         assert_eq!(tokens("Vid. García"), ["Vid.", "García"]);
+        assert_eq!(
+            tokens("Tengan VV. paciencia"),
+            ["Tengan", "VV.", "paciencia"]
+        );
         assert_eq!(tokens("Comí col. Luego"), ["Comí", "col.", "Luego"]);
         assert_eq!(tokens("Una vid. Luego"), ["Una", "vid", ".", "Luego"]);
     }

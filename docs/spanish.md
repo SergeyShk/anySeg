@@ -30,7 +30,7 @@ A common abbreviation keeps its period: «Sr.», «Dra.», «pág.», «p. ej.»
 Some forms keep the period only in context:
 
 *   a form that is also a common word or a name, before a digit: «No. 45», «arts. 5 y 6», «Mar. 7», but «No. Se fue», «Electronic Arts. Luego»;
-*   a word in capitals, before a digit or another word in capitals: «ART. 5», «EL SR. GARCÍA», but «Es del PP. Luego». «EE. UU.», «Ma.», «Cd.», «Vid.» and the commonest titles keep it anywhere: «DR. Juan Pérez».
+*   a word in capitals, before a digit or another word in capitals: «ART. 5», «EL SR. GARCÍA», but «Es del PP. Luego». «EE. UU.», «Ma.», «Cd.», «Vid.», «VV.» and the commonest titles keep it anywhere: «DR. Juan Pérez», «Tengan VV. paciencia».
 
 === "Code"
 
@@ -162,7 +162,7 @@ A run of one final mark is one token: «...», «!!»; different final marks are
 
 ## Sentences { #sentences }
 
-A paragraph always starts a sentence. Inside it, a sentence ends at final marks - «.», «!», «?», «…» and their runs, with the closing quotes and brackets right after them - before a capital letter, a digit or an inverted mark, maybe after an opening quote, a bracket or a dash. «¿» and «¡» start a sentence before a lowercase letter too, unless an ellipsis comes before them or they are glued to the mark; any other lowercase letter goes on. A period without a space ends a sentence before a capital letter, not before a number: «casa.Es», «j.ejemplo.2020».
+A paragraph always starts a sentence. Inside it, a sentence ends at final marks - «.», «!», «?», «…» and their runs, with the closing quotes and brackets right after them - before a capital letter, a digit or an inverted mark, maybe after an opening quote, a bracket or a dash. «¿» and «¡» start a sentence before a lowercase letter too, unless an ellipsis comes before them or they are glued to the mark; any other lowercase letter goes on. In a paragraph without capital letters - a chat, the output of speech recognition - a lowercase letter starts a sentence after «.», «!», «?» and a space as well, but not after an ellipsis, a mark alone in brackets or an exclamation or a question opened inside the sentence: «hola. como estas? bien», but «pero vos, ¡miserable! que sois hombre». A period without a space ends a sentence before a capital letter, not before a number: «casa.Es», «j.ejemplo.2020».
 
 === "Code"
 

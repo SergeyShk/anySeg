@@ -304,6 +304,8 @@ struct Splitter<'a> {
     cased: bool,
     /// Some line goes on with a lowercase letter, as in text wrapped at the width of a page
     typeset: bool,
+    /// Some token has a capital letter; in a paragraph without them a lowercase letter starts a sentence after a mark
+    capitals: bool,
     /// The first token of the current sentence
     sentence: usize,
     /// The first token of the sentence before it
@@ -344,6 +346,9 @@ pub(crate) fn split(
         verse: false,
         cased: false,
         typeset: false,
+        capitals: tokens
+            .iter()
+            .any(|span| span.slice(text).contains(char::is_uppercase)),
         sentence: 0,
         previous_sentence: None,
     };
@@ -655,7 +660,10 @@ impl Splitter<'_> {
         let source =
             matches!(self.piece(last), "»" | "”" | "\"" | "''") && self.piece(last + 1) == "(";
         let boundary = if marks {
-            words && !source && !self.list_number(index) && self.starts(last + 1, true)
+            words
+                && !source
+                && !self.list_number(index)
+                && (self.starts(last + 1, true) || self.starts_uncased(index, last + 1))
         } else {
             is_abbreviation(piece)
                 && self.starts(last + 1, false)
@@ -928,6 +936,31 @@ impl Splitter<'_> {
         false
     }
 
+    /// Whether a lowercase word after the final mark at `index` starts a sentence in a paragraph without capital letters,
+    /// as a chat or the output of speech recognition: «привет. как дела? норм», but not after an ellipsis, a mark alone
+    /// in brackets, «13 (?) августа», a mark glued to the word, «сах.песка», or an exclamation or a question opened
+    /// inside the sentence: «pero vos, ¡miserable! que»
+    fn starts_uncased(&self, index: usize, next: usize) -> bool {
+        let mark = self.piece(index);
+        // The inverted mark that this one closes, back to the mark before it
+        let opened_inside = || {
+            (self.sentence + 1..index)
+                .rev()
+                .take_while(|&position| !is_final(self.piece(position)))
+                .any(|position| {
+                    self.is_inverted(self.piece(position))
+                        && (self.sentence..position).any(|before| has_word(self.piece(before)))
+                })
+        };
+        !self.capitals
+            && !mark.contains('…')
+            && !mark.contains("..")
+            && self.piece(next).starts_with(char::is_lowercase)
+            && !self.attached(next)
+            && !(index > 0 && self.piece(index - 1) == "(")
+            && !opened_inside()
+    }
+
     /// Whether a round bracket opened in the current sentence before `index` is still open
     fn in_brackets(&self, index: usize) -> bool {
         let mut open = 0usize;
@@ -1068,8 +1101,15 @@ impl Splitter<'_> {
             return false;
         };
         let start = number == self.sentence;
+        // A paragraph without capitals goes on with a lowercase word: «план: 1. открыть файл. 2. сохранить»
+        let opens = self.starts(number + 2, false)
+            || (!self.capitals
+                && self
+                    .tokens
+                    .get(number + 2)
+                    .is_some_and(|span| span.slice(self.text).starts_with(char::is_lowercase)));
         (start || self.piece(number - 1) == ":")
-            && self.starts(number + 2, false)
+            && opens
             && ((start
                 && self
                     .previous_item()
@@ -1507,6 +1547,25 @@ mod tests {
                 "б) Об обострении борьбы",
                 "В настоящее время мы видим рост."
             ]
+        );
+    }
+
+    #[test]
+    fn paragraphs_without_capitals() {
+        assert_eq!(
+            sentences("привет. как дела? норм! ну… ладно"),
+            ["привет.", "как дела?", "норм!", "ну… ладно"]
+        );
+        for text in [
+            "Привет. как дела?",
+            "письмо от 13 (?) августа 1902",
+            "купи 1 стакан сах.песка",
+        ] {
+            assert_eq!(sentences(text), [text]);
+        }
+        assert_eq!(
+            sentences("план: 1. открыть файл. 2. сохранить его."),
+            ["план: 1. открыть файл.", "2. сохранить его."]
         );
     }
 
@@ -2255,6 +2314,17 @@ mod spanish {
         // A lowercase abbreviation goes on before such a word, as names and addresses start with articles; a lowercase
         // letter does not
         whole("Vive en la av. La Marina.");
+        // In a paragraph without capitals a lowercase letter starts a sentence, unless the mark closes an exclamation
+        // or a question opened inside it
+        assert_eq!(
+            sentences("hola. como estas? bien, gracias."),
+            ["hola.", "como estas?", "bien, gracias."]
+        );
+        whole("pero vos, ¡miserable! que sois hombre.");
+        assert_eq!(
+            sentences("oye ¿vienes? no se. bueno adios"),
+            ["oye ¿vienes? no se.", "bueno adios"]
+        );
         assert_eq!(
             sentences("Buscó avena con h. No la halló."),
             ["Buscó avena con h.", "No la halló."]
