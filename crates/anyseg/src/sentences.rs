@@ -18,6 +18,10 @@ const MAX_ITEM_DIGITS: usize = 3;
 /// How far the first item of a series is read for its final mark, which a text may lack
 const MAX_ITEM_TOKENS: usize = 256;
 
+/// The tokens after the end of a sentence that the rules of its end read, with room to spare: the farthest they read is
+/// MAX_ITEM_TOKENS, so a sentence that ends this far before the end of a text ends there as in a longer one
+pub(crate) const LOOKAHEAD: usize = 2 * MAX_ITEM_TOKENS;
+
 /// A block is verse with at least this many rhyming lines, or one pair in a stanza of as many lines
 const MIN_RHYMES: usize = 4;
 
@@ -295,13 +299,15 @@ fn window(count: usize, around: usize, size: usize) -> Range<usize> {
     start..start + size
 }
 
-/// The lines of a paragraph before a text that goes on with it, as a stream that cut the paragraph knows them
+/// The lines of a paragraph around a piece of it, as a stream that cut the paragraph knows them
 #[derive(Clone, Copy, Default)]
-pub(crate) struct Before<'a> {
+pub(crate) struct Around<'a> {
     /// Up to 2 * LINE_WINDOW full lines before the line where the text begins, in order
-    pub(crate) lines: &'a [String],
+    pub(crate) before: &'a [String],
     /// The start of the line where the text begins, which the pieces before it hold
     pub(crate) prefix: &'a str,
+    /// The lines after the text, which ends at a line break: up to LINE_WINDOW of them
+    pub(crate) after: &'a [&'a str],
     /// The paragraph has more than 2 * LINE_WINDOW + 1 lines, though fewer may be known
     pub(crate) long: bool,
 }
@@ -337,14 +343,14 @@ struct Splitter<'a> {
     tables: &'a Tables,
     /// The first token of every line
     line_tokens: Vec<usize>,
-    /// The lines of the paragraph before the text, and its first line whole when the text begins inside it
-    before: Before<'a>,
+    /// The lines of the paragraph around the text, and its first line whole when the text begins inside it
+    around: Around<'a>,
     first: String,
     /// What the lines around each line break tell of the paragraph there, or the lines of the whole paragraph when it is
     /// no longer than the window
     breaks: Vec<Lines>,
     whole: Option<Lines>,
-    /// The number of lines with a capital letter up to each line, the lines before the text too, and whether a line
+    /// The number of lines with a capital letter up to each line, the lines around the text too, and whether a line
     /// has one in a paragraph no longer than a window: without them around a sentence, a lowercase letter starts a
     /// sentence after a mark
     capitals: OnceCell<Vec<usize>>,
@@ -388,7 +394,7 @@ pub(crate) fn split(
     tokens: &[Span],
     tables: &Tables,
     exceptions: &Exceptions,
-    before: Before<'_>,
+    around: Around<'_>,
     out: &mut Split,
 ) {
     if tokens.is_empty() {
@@ -400,7 +406,7 @@ pub(crate) fn split(
         tokens,
         tables,
         line_tokens: Vec::new(),
-        before,
+        around,
         first: String::new(),
         breaks: Vec::new(),
         whole: None,
@@ -411,7 +417,7 @@ pub(crate) fn split(
         open: 0,
     };
     // The first line whole, without the separators before it, as in the whole text
-    let prefix = before.prefix.trim_start_matches(is_separator);
+    let prefix = around.prefix.trim_start_matches(is_separator);
     if !prefix.is_empty() {
         splitter.first = format!("{prefix}{}", lines[0].slice(text));
     }
@@ -490,8 +496,9 @@ impl Splitter<'_> {
         self.tokens[index].slice(self.text)
     }
 
+    /// The text of a line of the text, or of a line after it: whole, though the text begins inside it
     fn line(&self, index: usize) -> &str {
-        self.lines[index].slice(self.text)
+        self.line_text(self.around.before.len() + index)
     }
 
     fn roman_lookalikes(&self) -> &[(char, char)] {
@@ -511,8 +518,9 @@ impl Splitter<'_> {
             }
             self.line_tokens.push(token);
         }
-        let known = self.before.lines.len();
-        let count = known + self.lines.len();
+        let known = self.around.before.len();
+        let own = self.lines.len();
+        let count = known + own + self.around.after.len();
         let text = |line: usize| self.line_text(line);
         let weak = &self.tables.conventions.weak_rhymes;
         let long = self.long();
@@ -549,9 +557,9 @@ impl Splitter<'_> {
         // can only lessen, and the running count of the lines with lowercase letters, for verse only
         let mut ends: Option<(Vec<Ending<'_>>, Vec<usize>)> = None;
         let mut cased: Option<Vec<usize>> = None;
-        let mut breaks = Vec::with_capacity(self.lines.len() - 1);
+        let mut breaks = Vec::with_capacity(own - 1);
         let mut last: Option<(Range<usize>, Lines)> = None;
-        for line in known..count - 1 {
+        for line in known..known + own - 1 {
             let lines = window(count, line + 1, 2 * LINE_WINDOW);
             if let Some((range, flags)) = &last
                 && *range == lines
@@ -599,14 +607,17 @@ impl Splitter<'_> {
         self.breaks = breaks;
     }
 
-    /// The text of a line of the paragraph, counting the lines before the text: whole, though the text begins inside
+    /// The text of a line of the paragraph, counting the lines around the text: whole, though the text begins inside
     /// it
     fn line_text(&self, line: usize) -> &str {
-        let known = self.before.lines.len();
+        let known = self.around.before.len();
         match line.checked_sub(known) {
-            None => &self.before.lines[line],
+            None => &self.around.before[line],
             Some(0) if !self.first.is_empty() => &self.first,
-            Some(own) => self.lines[own].slice(self.text),
+            Some(own) => match self.lines.get(own) {
+                Some(span) => span.slice(self.text),
+                None => self.around.after[own - self.lines.len()],
+            },
         }
     }
 
@@ -617,13 +628,15 @@ impl Splitter<'_> {
 
     /// Whether the paragraph is read by windows: it has more lines than one window
     fn long(&self) -> bool {
-        self.before.long || self.before.lines.len() + self.lines.len() > 2 * LINE_WINDOW + 1
+        self.around.long
+            || self.around.before.len() + self.lines.len() + self.around.after.len()
+                > 2 * LINE_WINDOW + 1
     }
 
     /// Whether a line with a capital letter is in the window of lines around the token at `index`
     fn capitals(&self, index: usize) -> bool {
-        let known = self.before.lines.len();
-        let count = known + self.lines.len();
+        let known = self.around.before.len();
+        let count = known + self.lines.len() + self.around.after.len();
         if !self.long() {
             return *self.capitals_whole.get_or_init(|| {
                 (0..count).any(|line| self.line_text(line).contains(char::is_uppercase))
@@ -1247,7 +1260,9 @@ impl Splitter<'_> {
             && self.piece(index) == "."
             && self.attached(index)
             && is_number(self.piece(index - 1))
-            && (index == 1 || self.line_start(index - 1) || self.in_series(index - 1))
+            && ((index == 1 && self.first.is_empty())
+                || self.line_start(index - 1)
+                || self.in_series(index - 1))
     }
 
     /// Whether a number before a capital letter starts a sentence, with the number next to it in the sentence before
@@ -1270,7 +1285,7 @@ impl Splitter<'_> {
                 && self
                     .previous_item()
                     .is_some_and(|before| before + 1 == value))
-                || self.next_item(number + 2, usize::MAX) == Some(value + 1))
+                || self.next_item(number + 2, MAX_ITEM_TOKENS) == Some(value + 1))
     }
 
     /// The number of the list item in the sentence before this one, at its start or after a colon
@@ -1323,7 +1338,8 @@ impl Splitter<'_> {
 
     /// Whether a token starts a line of a paragraph of several lines
     fn line_start(&self, index: usize) -> bool {
-        self.line_tokens.binary_search(&index).is_ok()
+        // The first token of a piece that begins inside a line does not start it
+        (index > 0 || self.first.is_empty()) && self.line_tokens.binary_search(&index).is_ok()
     }
 
     /// Whether a line break starts a sentence: before a list item, at a line without words, or after a heading
@@ -1349,10 +1365,8 @@ impl Splitter<'_> {
             && !before
                 .trim_end_matches(|c: char| is_closing(c.encode_utf8(&mut [0; 4])))
                 .ends_with(['.', '!', '?', '…'])
-            && self
-                .lines
-                .get(line + 2)
-                .is_some_and(|after| after.slice(self.text).starts_with(char::is_lowercase));
+            && line + 2 < self.lines.len() + self.around.after.len()
+            && self.line(line + 2).starts_with(char::is_lowercase);
         if !has_word(before) || !has_word(next) || (is_number_line(next, lookalikes) && !page) {
             return true;
         }
@@ -1391,6 +1405,7 @@ impl Splitter<'_> {
 
 #[cfg(all(test, feature = "ru"))]
 mod tests {
+    use super::Around;
     use crate::{LineBreak, Segmenter};
 
     fn sentences(text: &str) -> Vec<&str> {
@@ -2175,6 +2190,39 @@ mod tests {
             sentences("В 12:00 В. Путин, 12.05.2009 В. Путин, в 2020 В. Путин, 6:3 А. Зверева."),
             ["В 12:00 В. Путин, 12.05.2009 В. Путин, в 2020 В. Путин, 6:3 А. Зверева."]
         );
+    }
+
+    #[test]
+    fn a_piece_reads_its_first_line_whole() {
+        // A piece of a stream that begins inside a line reads the line with its start: at a dash after a sentence, and
+        // at a number with a period, which does not start the line
+        let segmenter = Segmenter::new("ru").unwrap();
+        for (start, text) in [
+            (
+                "На то у губернатора Особый есть швейцар. ",
+                "—\n«А где он? как назвать его?» — Макаром.\n",
+            ),
+            ("Глава окончена. ", "5. Потом пошли.\n"),
+            (
+                "Глава окончена. ",
+                "5. Потом пошли.\nГлава окончена. 6. Потом.\n",
+            ),
+        ] {
+            let whole = format!("{start}{text}");
+            let piece = segmenter.segment_around(
+                text.to_owned(),
+                Around {
+                    prefix: start,
+                    ..Around::default()
+                },
+            );
+            assert_eq!(
+                (0..piece.sentence_count())
+                    .map(|index| piece.sentence(index).span.slice(text))
+                    .collect::<Vec<_>>(),
+                sentences(&whole)[1..]
+            );
+        }
     }
 
     #[test]

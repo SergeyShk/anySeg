@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Read};
 
 use crate::layout::{self, is_separator};
-use crate::sentences::{Before, LINE_WINDOW};
+use crate::sentences::{Around, LINE_WINDOW, LOOKAHEAD};
 use crate::{Document, Segmenter};
 
 /// The size of the buffer of the input: complete paragraphs go out in pieces of about this size, and before a read
@@ -14,9 +14,9 @@ pub(crate) const BUFFER: usize = 1 << 16;
 #[cfg(test)]
 pub(crate) const BUFFER: usize = 1 << 9;
 
-/// The longest text without blank lines that is segmented at once: a longer one goes out without its last sentence,
-/// and a longer line is cut at a space, so that the memory does not grow with the input. The allocator of macOS does
-/// not give back blocks of more than 4 MiB, which the tokens of larger pieces reach, at two bytes a token
+/// The length at which a text without blank lines goes out in pieces of whole sentences, no piece segmented longer than
+/// 4 * PARAGRAPH, and a longer line is cut at a space, so that the memory does not grow with the input. The allocator of
+/// macOS does not give back blocks of more than 4 MiB, which the tokens of larger pieces reach, at two bytes a token
 #[cfg(not(test))]
 pub(crate) const PARAGRAPH: usize = 1 << 18;
 #[cfg(test)]
@@ -97,7 +97,7 @@ pub(crate) struct Cutter {
     /// is cut when LINE_WINDOW more lines have come, so that the sentences before that length are read with the lines
     /// around them, unless a blank line or the end of the input ends the paragraph first
     ahead: Option<(usize, usize)>,
-    /// The length of the text that the last cut kept, which is segmented again
+    /// The length of the text that the last cut kept
     kept: usize,
     /// The lines of the paragraph that the pieces cut so far hold: up to 2 * LINE_WINDOW full ones, since a window
     /// at the end of a paragraph reaches that far back, the start of the line where the text begins, and the number
@@ -120,7 +120,7 @@ impl Cutter {
     /// and `ended` if it ends it; complete paragraphs go out as pieces of about BUFFER
     pub(crate) fn line(
         &mut self,
-        segment: &dyn Fn(String, Before<'_>) -> Document,
+        segment: &dyn Fn(String, Around<'_>) -> Document,
         line: &str,
         first: bool,
         ended: bool,
@@ -177,7 +177,7 @@ impl Cutter {
     }
 
     /// The text up to its last blank line, whose paragraphs are complete
-    pub(crate) fn cut_ready(&mut self, segment: &dyn Fn(String, Before<'_>) -> Document) {
+    pub(crate) fn cut_ready(&mut self, segment: &dyn Fn(String, Around<'_>) -> Document) {
         if self.ready == 0 {
             return;
         }
@@ -185,7 +185,7 @@ impl Cutter {
         let ready = std::mem::replace(&mut self.text, rest);
         self.ready = 0;
         self.kept = 0;
-        let document = segment(ready, self.known());
+        let document = segment(ready, self.around(&[]));
         let (count, length) = (document.sentence_count(), document.text().len());
         self.emit(document, count, length, false);
         self.continued = false;
@@ -198,14 +198,17 @@ impl Cutter {
         (self.kept + PARAGRAPH).min((3 * PARAGRAPH).saturating_sub(self.kept))
     }
 
-    /// The lines of the paragraph before the text, if the text goes on with it
-    fn known(&self) -> Before<'_> {
-        if !self.continued {
-            return Before::default();
-        }
-        Before {
-            lines: &self.before,
-            prefix: &self.prefix,
+    /// The lines of the paragraph around the text: before it if the text goes on with it, and `after`
+    fn around<'a>(&'a self, after: &'a [&'a str]) -> Around<'a> {
+        let (before, prefix): (&[String], &str) = if self.continued {
+            (&self.before, &self.prefix)
+        } else {
+            (&[], "")
+        };
+        Around {
+            before,
+            prefix,
+            after,
             long: self.paragraph_lines > 2 * LINE_WINDOW + 1,
         }
     }
@@ -217,67 +220,92 @@ impl Cutter {
         self.paragraph_lines = 0;
     }
 
-    /// Adds the text of the paragraph that a piece takes to the lines before the text: `whole` - all of it, else its
-    /// last lines, which start a line
-    fn remember(&mut self, taken: &str, whole: bool) {
-        let prefix = std::mem::take(&mut self.prefix);
-        let mut raw = if whole {
-            prefix + taken
-        } else {
-            taken.to_owned()
+    /// Adds the lines of the paragraph that a document takes up to `keep` to the lines before the text, and keeps the
+    /// start of the line where the next text begins
+    fn remember(&mut self, document: &Document, keep: usize) {
+        let (text, lines) = (document.text(), document.lines());
+        // The lines that start before the next text: the last goes on in it unless a line break ends it before
+        let count = lines.partition_point(|line| line.span.start < keep);
+        let partial = count > 0 && {
+            let end = lines[count - 1].span.end;
+            end >= keep || !text[end..keep].contains(LINE_BREAKS)
         };
-        // A paragraph separator ends the paragraph inside the text: the lines before it are not around the next text
-        if let Some(at) = raw.rfind('\u{2029}') {
+        let full = count - usize::from(partial);
+        // A paragraph that starts inside the document, after U+2029, has no lines before it; of more lines, the last
+        // 2 * LINE_WINDOW full ones are kept
+        let start = lines[..count]
+            .iter()
+            .rposition(|line| line.break_before.is_none())
+            .unwrap_or(0)
+            .max(count.saturating_sub(2 * LINE_WINDOW + 1));
+        if start > 0 {
             self.before.clear();
-            raw.drain(..at + '\u{2029}'.len_utf8());
+            self.prefix.clear();
         }
-        // The start of the line where the next text begins: after the last line break
-        let partial = raw
-            .rfind(['\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}'])
-            .map_or(0, |at| {
-                at + raw[at..].chars().next().map_or(1, char::len_utf8)
-            });
-        if let Some(lines) = layout::paragraphs(&raw[..partial]).last() {
-            self.before
-                .extend(lines.iter().map(|line| line.slice(&raw).to_owned()));
-            let excess = self.before.len().saturating_sub(2 * LINE_WINDOW);
-            self.before.drain(..excess);
+        let mut prefix = std::mem::take(&mut self.prefix);
+        for (index, line) in lines[start..count].iter().enumerate() {
+            let taken = start + index < full;
+            let piece = &text[line.span.start..if taken { line.span.end } else { keep }];
+            // The first line goes on with the start of the line that the pieces before it hold
+            let line = if index == 0 {
+                std::mem::take(&mut prefix) + piece
+            } else {
+                piece.to_owned()
+            };
+            if taken {
+                self.before.push(line);
+            } else {
+                prefix = line;
+            }
         }
+        let excess = self.before.len().saturating_sub(2 * LINE_WINDOW);
+        self.before.drain(..excess);
         // A line longer than PARAGRAPH is known by its start
-        let mut end = raw.len().min(partial + PARAGRAPH);
-        while !raw.is_char_boundary(end) {
+        let mut end = prefix.len().min(PARAGRAPH);
+        while !prefix.is_char_boundary(end) {
             end -= 1;
         }
-        self.prefix = raw[partial..end].to_owned();
+        prefix.truncate(end);
+        self.prefix = prefix;
     }
 
     /// The rest of the text, at the end of the input
-    pub(crate) fn finish(&mut self, segment: &dyn Fn(String, Before<'_>) -> Document) {
+    pub(crate) fn finish(&mut self, segment: &dyn Fn(String, Around<'_>) -> Document) {
         self.ahead = None;
         self.ready = self.text.len();
         self.cut_ready(segment);
     }
 
-    /// A text without a blank line that reached PARAGRAPH, without its last sentence, which the next line may go on
-    /// with: it stays at the start of the text, and the next piece continues its paragraph. One sentence longer than
-    /// PARAGRAPH goes out whole with the separators after it, as a cut sentence: a blank line read next ends the
-    /// paragraph by itself
-    fn cut_long(&mut self, segment: &dyn Fn(String, Before<'_>) -> Document, limit: Option<usize>) {
+    /// A text without a blank line that reached its limit, or a piece of a line longer than PARAGRAPH (no `limit`): the
+    /// sentences that end far enough before the limit, or all but the last one, go out, and the rest stays at the
+    /// start of the text, where the next piece continues its paragraph. One sentence up to the limit or the end goes
+    /// out whole with the separators after it, as a cut sentence: a blank line read next ends the paragraph by itself
+    fn cut_long(&mut self, segment: &dyn Fn(String, Around<'_>) -> Document, limit: Option<usize>) {
         self.ahead = None;
-        let text = std::mem::take(&mut self.text);
-        let document = segment(text, self.known());
+        let mut text = std::mem::take(&mut self.text);
+        // The text after the limit is not segmented: its lines are read around the text before it, and the indent of
+        // the first one is the space after a sentence cut there
+        let after_limit = limit.map_or_else(String::new, |limit| {
+            let indent = text[limit..].len() - text[limit..].trim_start().len();
+            text.split_off(limit + indent)
+        });
+        let after = lines_after(&text, &after_limit);
+        let document = segment(text, self.around(&after));
         let count = document.sentence_count();
-        // The sentences that end before the limit are read with the lines around them; the rest goes on
-        let before_limit = limit.map_or(count, |limit| {
+        // Before a limit, the sentences that end far enough from it to be read as in the whole text; the rest goes on
+        let ended = limit.map_or(count, |_| {
+            let tokens = document.tokens().len();
             (0..count)
-                .take_while(|&sentence| document.sentence(sentence).span.end <= limit)
+                .take_while(|&sentence| {
+                    document.sentence(sentence).tokens.end + LOOKAHEAD <= tokens
+                })
                 .count()
         });
         let (written, keep) = match count {
             0 => (0, document.text().len()),
             1 => (1, document.text().len()),
             _ => {
-                let written = before_limit.clamp(1, count - 1);
+                let written = ended.clamp(1, count - 1);
                 (written, document.sentence(written).span.start)
             }
         };
@@ -293,22 +321,19 @@ impl Cutter {
                 document.paragraph(paragraph).sentences.start < written
             }
         };
-        let rest = document.text()[keep..].to_owned();
+        let rest = document.text()[keep..].to_owned() + &after_limit;
         let after_cut = match count {
             1 => document.text()[document.sentence(0).span.end..].to_owned(),
             _ => String::new(),
         };
-        // Only the last lines of the text taken can be among the lines before the next text
-        let tail = last_lines(&document.text()[..keep], 2 * LINE_WINDOW + 1);
-        let taken = document.text()[tail..keep].to_owned();
-        self.emit(document, written, keep, continued);
-        self.after_cut = after_cut;
-        self.continued = continued;
         if continued {
-            self.remember(&taken, tail == 0);
+            self.remember(&document, keep);
         } else {
             self.end_paragraph();
         }
+        self.emit(document, written, keep, continued);
+        self.after_cut = after_cut;
+        self.continued = continued;
         self.text = rest;
         self.kept = self.text.len();
         self.ready = 0;
@@ -351,26 +376,22 @@ impl Cutter {
     }
 }
 
-/// The start of the last `count` lines of a text, the one it ends inside not counted, or 0 if it has no more
-fn last_lines(text: &str, count: usize) -> usize {
-    let mut breaks = 0;
-    let mut after = None;
-    for (at, character) in text.char_indices().rev() {
-        // CRLF is one line break
-        let ends_line = match character {
-            '\n' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}' => true,
-            '\r' => after != Some('\n'),
-            _ => false,
-        };
-        if ends_line {
-            breaks += 1;
-            if breaks > count {
-                return at + character.len_utf8();
-            }
-        }
-        after = Some(character);
+/// The characters that end a line
+const LINE_BREAKS: [char; 7] = [
+    '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+];
+
+/// The lines of the paragraph that goes on after a text cut at a line break: none if the text ends its paragraph
+fn lines_after<'a>(text: &str, after: &'a str) -> Vec<&'a str> {
+    if after.is_empty() || closes_paragraph(&text[text.trim_end_matches(is_separator).len()..]) {
+        return Vec::new();
     }
-    0
+    let after = &after[..after.find('\u{2029}').unwrap_or(after.len())];
+    layout::paragraphs(after)
+        .first()
+        .map_or_else(Vec::new, |lines| {
+            lines.iter().map(|line| line.slice(after)).collect()
+        })
 }
 
 /// A text of nothing but separators
@@ -491,7 +512,7 @@ impl<S: AsRef<Segmenter>, R: Read> Stream<S, R> {
     /// Reads the next line into the cutter; `false` at the end of the input
     fn read(&mut self) -> io::Result<bool> {
         let segmenter = self.segmenter.as_ref();
-        let segment = |text: String, before: Before<'_>| segmenter.segment_after(text, before);
+        let segment = |text: String, around: Around<'_>| segmenter.segment_around(text, around);
         let cutter = &mut self.cutter;
         self.bytes.clear();
         let Some(ended) = read_line(
@@ -544,8 +565,8 @@ impl<S: AsRef<Segmenter>, R: Read> Iterator for Stream<S, R> {
             // The next read may wait for input: the complete paragraphs go out first
             if self.reader.buffer().is_empty() && !self.end {
                 let segmenter = self.segmenter.as_ref();
-                self.cutter.cut_ready(&|text: String, before: Before<'_>| {
-                    segmenter.segment_after(text, before)
+                self.cutter.cut_ready(&|text: String, around: Around<'_>| {
+                    segmenter.segment_around(text, around)
                 });
                 if !self.cutter.pieces.is_empty() {
                     continue;
@@ -671,6 +692,17 @@ mod tests {
         }
         let pieces = same_as_whole("ru", &text);
         assert!(pieces.len() > 5 && pieces[1..].iter().all(|piece| piece.continued));
+        // Lines of many tokens: the lines after a cut, which go out with the next piece, tell the wrapped text before it
+        let mut text = String::new();
+        for chapter in 0..400 {
+            text.push_str(&format!(
+                "Глава {chapter}\nТекст идет тут, и он идет дальше. И еще дальше, и снова. И опять, и потом еще.\n"
+            ));
+            if chapter % 30 == 29 {
+                text.push_str("Строка кончается\nи продолжается.\n");
+            }
+        }
+        same_as_whole("ru", &text);
         // A paragraph separator ends the lines around: the wrapped lines before it do not make the headings typeset
         let wrapped: String = (1..350)
             .map(|line| match line % 50 {
@@ -705,6 +737,16 @@ mod tests {
             "ru",
             &format!("Мы шли домой\n{long}Конец\nСтоял зимой\nУшел вперед\n"),
         );
+    }
+
+    #[test]
+    fn sentences_before_a_cut_read_the_tokens_after_it() {
+        // The first item of a series stays with its text when the next item follows its final mark, past the cut
+        let block = format!(
+            "EXPONEN: I. La empresa{}\nfin. II. Otra cosa.\n",
+            "\ny la casa, y la casa, y la casa,".repeat(12)
+        );
+        same_as_whole("es", &block.repeat(20));
     }
 
     #[test]

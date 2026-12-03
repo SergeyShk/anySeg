@@ -576,8 +576,8 @@ impl Segmenter {
     ///     The file is read as the documents are asked for, without reading it whole: complete
     ///     paragraphs come in pieces of about 64 KiB, and a paragraph without blank lines longer
     ///     than 256 KiB in pieces of whole sentences. The documents have the sentences and words of
-    ///     the whole text, except in a paragraph that long, whose pieces are segmented each alone;
-    ///     so that the memory does not grow with the text, a sentence or a word longer than 256 KiB
+    ///     the whole text, except next to the cuts of a paragraph that long, as the command anyseg
+    ///     says; so that the memory does not grow with the text, a sentence or a word longer than 256 KiB
     ///     is cut, and a run of whitespace that long at the start of a line is left out. The
     ///     iterator tells where the last document starts in the text of the file and whether it
     ///     goes on with the paragraph of the document before it. A file in binary mode is read as
