@@ -937,20 +937,26 @@ impl Splitter<'_> {
     }
 
     /// Whether a lowercase word after the final mark at `index` starts a sentence in a paragraph without capital letters,
-    /// as a chat or the output of speech recognition: «привет. как дела? норм», but not after an ellipsis, a mark in
-    /// brackets, «13 (?) августа», or an exclamation or a question opened inside the sentence: «pero vos, ¡miserable! que»
+    /// as a chat or the output of speech recognition: «привет. как дела? норм», but not after an ellipsis, a mark alone
+    /// in brackets, «13 (?) августа», a mark glued to the word, «сах.песка», or an exclamation or a question opened
+    /// inside the sentence: «pero vos, ¡miserable! que»
     fn starts_uncased(&self, index: usize, next: usize) -> bool {
         let mark = self.piece(index);
+        // The inverted mark that this one closes, back to the mark before it
         let opened_inside = || {
-            (self.sentence + 1..index).any(|position| {
-                self.is_inverted(self.piece(position))
-                    && (self.sentence..position).any(|before| has_word(self.piece(before)))
-            })
+            (self.sentence + 1..index)
+                .rev()
+                .take_while(|&position| !is_final(self.piece(position)))
+                .any(|position| {
+                    self.is_inverted(self.piece(position))
+                        && (self.sentence..position).any(|before| has_word(self.piece(before)))
+                })
         };
         !self.capitals
             && !mark.contains('…')
             && !mark.contains("..")
             && self.piece(next).starts_with(char::is_lowercase)
+            && !self.attached(next)
             && !(index > 0 && self.piece(index - 1) == "(")
             && !opened_inside()
     }
@@ -1095,8 +1101,15 @@ impl Splitter<'_> {
             return false;
         };
         let start = number == self.sentence;
+        // A paragraph without capitals goes on with a lowercase word: «план: 1. открыть файл. 2. сохранить»
+        let opens = self.starts(number + 2, false)
+            || (!self.capitals
+                && self
+                    .tokens
+                    .get(number + 2)
+                    .is_some_and(|span| span.slice(self.text).starts_with(char::is_lowercase)));
         (start || self.piece(number - 1) == ":")
-            && self.starts(number + 2, false)
+            && opens
             && ((start
                 && self
                     .previous_item()
@@ -1543,10 +1556,17 @@ mod tests {
             sentences("привет. как дела? норм! ну… ладно"),
             ["привет.", "как дела?", "норм!", "ну… ладно"]
         );
-        for text in ["Привет. как дела?", "письмо от 13 (?) августа 1902"]
-        {
+        for text in [
+            "Привет. как дела?",
+            "письмо от 13 (?) августа 1902",
+            "купи 1 стакан сах.песка",
+        ] {
             assert_eq!(sentences(text), [text]);
         }
+        assert_eq!(
+            sentences("план: 1. открыть файл. 2. сохранить его."),
+            ["план: 1. открыть файл.", "2. сохранить его."]
+        );
     }
 
     #[test]
@@ -2301,6 +2321,10 @@ mod spanish {
             ["hola.", "como estas?", "bien, gracias."]
         );
         whole("pero vos, ¡miserable! que sois hombre.");
+        assert_eq!(
+            sentences("oye ¿vienes? no se. bueno adios"),
+            ["oye ¿vienes? no se.", "bueno adios"]
+        );
         assert_eq!(
             sentences("Buscó avena con h. No la halló."),
             ["Buscó avena con h.", "No la halló."]
