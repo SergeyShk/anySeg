@@ -290,6 +290,9 @@ fn window(count: usize, around: usize, size: usize) -> Range<usize> {
     start..start + size
 }
 
+/// The last word of a line and the letters of its end that rhyme, if the line ends with a word
+type Ending<'a> = Option<(&'a str, &'a str)>;
+
 /// Whether a line rhymes with a line close to it: the same letters of the end, another word
 fn has_rhyme(ends: &[Option<(&str, &str)>], index: usize) -> bool {
     ends[index].is_some_and(|(word, letters)| {
@@ -515,7 +518,7 @@ impl Splitter<'_> {
         }
         // The endings of the lines, the running count of the lines that rhyme with a line close to them, which a window
         // can only lessen, and the running count of the lines with lowercase letters, for verse only
-        let mut ends: Option<(Vec<Option<(&str, &str)>>, Vec<usize>)> = None;
+        let mut ends: Option<(Vec<Ending<'_>>, Vec<usize>)> = None;
         let mut cased: Option<Vec<usize>> = None;
         let mut breaks = Vec::with_capacity(count - 1);
         let mut last: Option<(Range<usize>, Lines)> = None;
