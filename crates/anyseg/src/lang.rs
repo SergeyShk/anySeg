@@ -155,6 +155,8 @@ pub(crate) struct Conventions {
     /// The capitals in the list of final abbreviations are as written, and an abbreviation does not end a sentence
     /// before the capital letter that makes one of them
     pub(crate) written_final_abbreviations: bool,
+    /// Any lowercase abbreviation ends a sentence before a word of `sentence_openers`, not only a single letter
+    pub(crate) abbreviations_before_openers: bool,
     /// Endings of grammatical forms, which make a rhyme with one more letter
     pub(crate) weak_rhymes: Vec<String>,
     /// Letters of the script of the language that stand for the Roman ones they look like, with them
@@ -196,6 +198,7 @@ impl Default for Conventions {
             capitals_need_context: false,
             inverted_marks: false,
             written_final_abbreviations: false,
+            abbreviations_before_openers: false,
             weak_rhymes: Vec::new(),
             roman_lookalikes: Vec::new(),
         }
@@ -339,6 +342,9 @@ impl Conventions {
                     conventions.capitals_need_context = flag("context", "any");
                 }
                 "inverted_marks" => conventions.inverted_marks = flag("yes", "no"),
+                "openers_after" => {
+                    conventions.abbreviations_before_openers = flag("abbreviations", "letters");
+                }
                 "final_abbreviations" => {
                     conventions.written_final_abbreviations = flag("written", "any_case");
                 }
@@ -717,6 +723,7 @@ pub(crate) fn tables(language: Language) -> &'static Tables {
                     endings: include_str!("../data/ru/inflection_endings.txt"),
                     linkers: include_str!("../data/ru/hyphen_linkers.txt"),
                     final_abbreviations: include_str!("../data/ru/final_abbreviations.txt"),
+                    sentence_openers: include_str!("../data/ru/sentence_openers.txt"),
                     dotted_names: include_str!("../data/ru/dotted_names.txt"),
                     homoglyphs: include_str!("../data/ru/homoglyphs.txt"),
                     web_suffixes: include_str!("../data/ru/web_suffixes.txt"),

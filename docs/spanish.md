@@ -216,7 +216,8 @@ An abbreviation ends a sentence before a capital letter, but not before a round 
 
 *   the language lists it as one that usually stands at the end: «etc.», «a. C.», «EE. UU.», «Ud.», «Ltda.», «et al.», «y ss.»;
 *   it follows a number, as a unit does, in lowercase, «Mide 5 cm.», or in capitals with periods, «10:30 A.M.», unless it belongs to an address, a title or an edition: «Calle 15 esq. Centro», «3.ª ed. Madrid»;
-*   a single capital letter or capitals with periods inside stand inside a sentence before a word that seldom follows an initial: «Felipe V. El rey», «Empresa S.A. En 2001». Such words as «El», «La» and «Su» cost a name now and then: «Vino M. El Baradei»;
+*   a single capital letter outside brackets or capitals with periods inside stand inside a sentence before a word that seldom follows an initial: «Felipe V. El rey», «Empresa S.A. En 2001». Such words as «El», «La» and «Su» cost a name now and then: «Vino M. El Baradei»;
+*   a lowercase single letter stands before such a word outside brackets and not before quotes: «Buscó avena con h. No la halló»; a longer abbreviation goes on, as names and addresses start with articles: «la av. La Marina»;
 *   a capital letter follows a quantity, as a unit: «Son 5 A. Pesa», but not a year, a date or a time: «Vino en 1990 A. Pérez», «A las 12.30 A. Pérez».
 
 Other abbreviations and initials do not end a sentence: «el Sr. Pérez», «J. L. Borges», «A.M. Turing».

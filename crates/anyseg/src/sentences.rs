@@ -278,6 +278,12 @@ fn is_number_line(line: &str, lookalikes: &[(char, char)]) -> bool {
         || is_roman(number, lookalikes)
 }
 
+/// A line that starts with a lowercase letter of a list label, not with the rest of a wrapped line: «б) Об обострении»
+fn starts_with_label(line: &str) -> bool {
+    let mut chars = line.chars();
+    matches!((chars.next(), chars.next()), (Some(letter), Some(')')) if letter.is_lowercase())
+}
+
 /// A line that does not end with punctuation: a heading, a line of a post
 fn ends_open(line: &str) -> bool {
     line.chars()
@@ -441,7 +447,7 @@ impl Splitter<'_> {
         for pair in self.lines.windows(2) {
             let (before, after) = (pair[0].slice(self.text), pair[1].slice(self.text));
             self.verse |= before.ends_with([',', ';']) && begins_upper(after, false);
-            self.typeset |= after.starts_with(char::is_lowercase);
+            self.typeset |= after.starts_with(char::is_lowercase) && !starts_with_label(after);
         }
         if !self.verse && !self.typeset {
             self.verse = self.rhymes();
@@ -653,7 +659,16 @@ impl Splitter<'_> {
         } else {
             is_abbreviation(piece)
                 && self.starts(last + 1, false)
-                && (self.ends(index) || self.not_initial(index, last + 1))
+                && (self.ends(index)
+                    || self.not_initial(index, last + 1)
+                    // A lowercase abbreviation, or only a letter where names start with such words: «отвечал им. Когда же»,
+                    // unlike «школа им. Пушкина»; in brackets and before quotes it refers to a title: «(см. Как работать)»
+                    || (!piece.contains(char::is_uppercase)
+                        && (self.tables.conventions.abbreviations_before_openers
+                            || piece.chars().count() == 2)
+                        && self.piece(last + 1).starts_with(is_alpha)
+                        && self.opener(last + 1)
+                        && !self.in_brackets(index)))
                 && !self.final_abbreviation_goes_on(index)
                 // A bracket after such an abbreviation explains it: «Gold Inc. (FCX)», «12 ene. (EFE)»
                 && (!self.tables.conventions.written_final_abbreviations
@@ -913,24 +928,40 @@ impl Splitter<'_> {
         false
     }
 
+    /// Whether a round bracket opened in the current sentence before `index` is still open
+    fn in_brackets(&self, index: usize) -> bool {
+        let mut open = 0usize;
+        for position in self.sentence..index {
+            match self.piece(position) {
+                "(" => open += 1,
+                ")" => open = open.saturating_sub(1),
+                _ => {}
+            }
+        }
+        open > 0
+    }
+
+    /// Whether the first word from `next` is one that seldom follows an initial or an abbreviation: «El», «Когда»
+    fn opener(&self, next: usize) -> bool {
+        !self.tables.sentence_openers.is_empty()
+            && self.tokens[next..]
+                .iter()
+                .take(3)
+                .map(|span| span.slice(self.text))
+                .find(|piece| piece.starts_with(is_alpha))
+                .is_some_and(|piece| {
+                    self.tables
+                        .sentence_openers
+                        .contains(&self.tables.key(piece))
+                })
+    }
+
     /// Whether a single letter with a period before the capital letter at `next` is not an initial: a letter of
     /// another script before a word of the language, as a variable or a name («через x. Тогда», «Витамин C. Его»), a
     /// capital letter inside a sentence before a word of the language that seldom follows an initial («Felipe V. El
     /// rey»), or a capital letter after a quantity, as a unit («5 А. Напряжение»)
     fn not_initial(&self, index: usize, next: usize) -> bool {
-        let opener = || {
-            !self.tables.sentence_openers.is_empty()
-                && self.tokens[next..]
-                    .iter()
-                    .take(3)
-                    .map(|span| span.slice(self.text))
-                    .find(|piece| piece.starts_with(is_alpha))
-                    .is_some_and(|piece| {
-                        self.tables
-                            .sentence_openers
-                            .contains(&self.tables.key(piece))
-                    })
-        };
+        let opener = || self.opener(next);
         let piece = self.piece(index);
         let mut chars = piece.chars();
         let (Some(letter), Some('.'), None) = (chars.next(), chars.next(), chars.next()) else {
@@ -953,6 +984,7 @@ impl Splitter<'_> {
                 && index > self.sentence
                 && letter.is_uppercase()
                 && opener()
+                && !self.in_brackets(index)
                 // The first item of a series after a colon stays with its text: «EXPONEN: I. La empresa»
                 && !(self.tables.conventions.roman_items
                     && self.piece(index - 1) == ":"
@@ -1248,6 +1280,42 @@ mod tests {
             sentences("Вуз им. Н. Э. Баумана. Умер в 1224 г. до н. э. Затем"),
             ["Вуз им. Н. Э. Баумана.", "Умер в 1224 г. до н. э.", "Затем"]
         );
+        // A particle after a hyphen takes no period: «-с» of old polite speech
+        assert_eq!(
+            sentences("— Не знаю-с. Так что извольте. Да-с, сударь."),
+            ["— Не знаю-с.", "Так что извольте.", "Да-с, сударь."]
+        );
+        // A lowercase abbreviation that is also a word ends a sentence before a word that no name starts with, but
+        // not in brackets or before quotes, where a title follows
+        assert_eq!(
+            sentences("Он не отвечал им. Когда же они ушли, он встал. Школа им. Пушкина открыта."),
+            [
+                "Он не отвечал им.",
+                "Когда же они ушли, он встал.",
+                "Школа им. Пушкина открыта."
+            ]
+        );
+        for text in [
+            "Законспектируйте статью (см. Как работать с конспектом).",
+            "Закон от 18 мая с. г. «О внесении изменений» принят.",
+            "Таковы рассказы Э. По.",
+            "Так писал Маркс (Энгельс Ф. Об искусстве).",
+        ] {
+            assert_eq!(sentences(text), [text]);
+        }
+        // Only a bracket of this sentence counts
+        assert_eq!(
+            sentences("Из латыни (fium, что значит «нить». Он не отвечал им. Когда же"),
+            [
+                "Из латыни (fium, что значит «нить».",
+                "Он не отвечал им.",
+                "Когда же"
+            ]
+        );
+        assert_eq!(
+            sentences("Это витамин В. Он полезен."),
+            ["Это витамин В.", "Он полезен."]
+        );
         assert_eq!(
             tokens("в 1914 г. Затем, т.д.Потом и т. д.!"),
             [
@@ -1430,6 +1498,15 @@ mod tests {
         assert_eq!(
             sentences("Абзац заканчивается\nздесь. Второй\nНачинается тут."),
             ["Абзац заканчивается\nздесь.", "Второй\nНачинается тут."]
+        );
+        // A lowercase letter of a list label does not make the paragraph a wrapped one: the heading stands apart
+        assert_eq!(
+            sentences("Текст до.\nб) Об обострении борьбы\nВ настоящее время мы видим рост."),
+            [
+                "Текст до.",
+                "б) Об обострении борьбы",
+                "В настоящее время мы видим рост."
+            ]
         );
     }
 
@@ -2175,6 +2252,13 @@ mod spanish {
     #[test]
     fn initials_and_words_after_them() {
         whole("Vino J. L. Borges.");
+        // A lowercase abbreviation goes on before such a word, as names and addresses start with articles; a lowercase
+        // letter does not
+        whole("Vive en la av. La Marina.");
+        assert_eq!(
+            sentences("Buscó avena con h. No la halló."),
+            ["Buscó avena con h.", "No la halló."]
+        );
         whole("Lo dijo M. De la Cruz.");
         assert_eq!(
             sentences("El rey Juan Carlos I. Su hijo reina."),
