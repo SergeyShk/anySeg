@@ -14,9 +14,9 @@ pub(crate) const BUFFER: usize = 1 << 16;
 #[cfg(test)]
 pub(crate) const BUFFER: usize = 1 << 9;
 
-/// The longest text without blank lines that is segmented at once: a longer one goes out without its last sentence,
-/// and a longer line is cut at a space, so that the memory does not grow with the input. The allocator of macOS does
-/// not give back blocks of more than 4 MiB, which the tokens of larger pieces reach, at two bytes a token
+/// The length at which a text without blank lines goes out in pieces of whole sentences, no piece segmented longer than
+/// 4 * PARAGRAPH, and a longer line is cut at a space, so that the memory does not grow with the input. The allocator of
+/// macOS does not give back blocks of more than 4 MiB, which the tokens of larger pieces reach, at two bytes a token
 #[cfg(not(test))]
 pub(crate) const PARAGRAPH: usize = 1 << 18;
 #[cfg(test)]
@@ -231,11 +231,13 @@ impl Cutter {
             end >= keep || !text[end..keep].contains(LINE_BREAKS)
         };
         let full = count - usize::from(partial);
-        // A paragraph that starts inside the document, after U+2029, has no lines before it
+        // A paragraph that starts inside the document, after U+2029, has no lines before it; of more lines, the last
+        // 2 * LINE_WINDOW full ones are kept
         let start = lines[..count]
             .iter()
             .rposition(|line| line.break_before.is_none())
-            .unwrap_or(0);
+            .unwrap_or(0)
+            .max(count.saturating_sub(2 * LINE_WINDOW + 1));
         if start > 0 {
             self.before.clear();
             self.prefix.clear();
@@ -274,10 +276,10 @@ impl Cutter {
         self.cut_ready(segment);
     }
 
-    /// A text without a blank line that reached PARAGRAPH, without its last sentence, which the next line may go on
-    /// with: it stays at the start of the text, and the next piece continues its paragraph. One sentence longer than
-    /// PARAGRAPH goes out whole with the separators after it, as a cut sentence: a blank line read next ends the
-    /// paragraph by itself
+    /// A text without a blank line that reached its limit, or a piece of a line longer than PARAGRAPH (no `limit`): the
+    /// sentences that end far enough before the limit, or all but the last one, go out, and the rest stays at the
+    /// start of the text, where the next piece continues its paragraph. One sentence up to the limit or the end goes
+    /// out whole with the separators after it, as a cut sentence: a blank line read next ends the paragraph by itself
     fn cut_long(&mut self, segment: &dyn Fn(String, Around<'_>) -> Document, limit: Option<usize>) {
         self.ahead = None;
         let mut text = std::mem::take(&mut self.text);

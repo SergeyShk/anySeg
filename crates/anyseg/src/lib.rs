@@ -302,8 +302,8 @@ impl Segmenter {
     /// The documents of a text read from a reader in UTF-8, in pieces, without reading it whole: complete
     /// paragraphs in pieces of about 64 KiB, or of what a read gives if less comes at a time, and a paragraph without
     /// blank lines longer than 256 KiB in pieces of whole sentences. The pieces have the sentences and words of the
-    /// whole text, except in a paragraph that long, whose pieces are segmented each alone; so that the memory does not
-    /// grow with the text, a sentence or a word longer than 256 KiB is cut, and a run of separators that long at the
+    /// whole text, except next to the cuts of a paragraph that long, as the command `anyseg` says; so that the memory
+    /// does not grow with the text, a sentence or a word longer than 256 KiB is cut, and a run of separators that long at the
     /// start of a line is left out of its piece, whose tokens after it stand closer by its length. A piece knows its
     /// offset in the input and whether it goes on with the paragraph of the piece before it. [`Stream::new`] makes a
     /// stream that owns its segmenter.
@@ -335,7 +335,7 @@ impl Segmenter {
         self.segment_around(text, Around::default())
     }
 
-    /// The same for a text that goes on with a paragraph of which the stream knows the lines before it
+    /// The same for a piece of a paragraph, with the lines around it that the stream knows
     pub(crate) fn segment_around(&self, text: String, around: Around<'_>) -> Document {
         let split = self.split(&text, true, around);
         let mut document = Document::segmented(

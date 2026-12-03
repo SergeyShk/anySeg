@@ -1260,7 +1260,9 @@ impl Splitter<'_> {
             && self.piece(index) == "."
             && self.attached(index)
             && is_number(self.piece(index - 1))
-            && (index == 1 || self.line_start(index - 1) || self.in_series(index - 1))
+            && ((index == 1 && self.first.is_empty())
+                || self.line_start(index - 1)
+                || self.in_series(index - 1))
     }
 
     /// Whether a number before a capital letter starts a sentence, with the number next to it in the sentence before
@@ -1283,7 +1285,7 @@ impl Splitter<'_> {
                 && self
                     .previous_item()
                     .is_some_and(|before| before + 1 == value))
-                || self.next_item(number + 2, usize::MAX) == Some(value + 1))
+                || self.next_item(number + 2, MAX_ITEM_TOKENS) == Some(value + 1))
     }
 
     /// The number of the list item in the sentence before this one, at its start or after a colon
@@ -1336,7 +1338,8 @@ impl Splitter<'_> {
 
     /// Whether a token starts a line of a paragraph of several lines
     fn line_start(&self, index: usize) -> bool {
-        self.line_tokens.binary_search(&index).is_ok()
+        // The first token of a piece that begins inside a line does not start it
+        (index > 0 || self.first.is_empty()) && self.line_tokens.binary_search(&index).is_ok()
     }
 
     /// Whether a line break starts a sentence: before a list item, at a line without words, or after a heading
@@ -2191,26 +2194,35 @@ mod tests {
 
     #[test]
     fn a_piece_reads_its_first_line_whole() {
-        // A piece of a stream that begins inside a line, at a dash after a sentence, reads the line with its start
-        let (start, text) = (
-            "На то у губернатора Особый есть швейцар. ",
-            "—\n«А где он? как назвать его?» — Макаром.\n",
-        );
+        // A piece of a stream that begins inside a line reads the line with its start: at a dash after a sentence, and
+        // at a number with a period, which does not start the line
         let segmenter = Segmenter::new("ru").unwrap();
-        let whole = format!("{start}{text}");
-        let piece = segmenter.segment_around(
-            text.to_owned(),
-            Around {
-                prefix: start,
-                ..Around::default()
-            },
-        );
-        assert_eq!(
-            (0..piece.sentence_count())
-                .map(|index| piece.sentence(index).span.slice(text))
-                .collect::<Vec<_>>(),
-            sentences(&whole)[1..]
-        );
+        for (start, text) in [
+            (
+                "На то у губернатора Особый есть швейцар. ",
+                "—\n«А где он? как назвать его?» — Макаром.\n",
+            ),
+            ("Глава окончена. ", "5. Потом пошли.\n"),
+            (
+                "Глава окончена. ",
+                "5. Потом пошли.\nГлава окончена. 6. Потом.\n",
+            ),
+        ] {
+            let whole = format!("{start}{text}");
+            let piece = segmenter.segment_around(
+                text.to_owned(),
+                Around {
+                    prefix: start,
+                    ..Around::default()
+                },
+            );
+            assert_eq!(
+                (0..piece.sentence_count())
+                    .map(|index| piece.sentence(index).span.slice(text))
+                    .collect::<Vec<_>>(),
+                sentences(&whole)[1..]
+            );
+        }
     }
 
     #[test]
