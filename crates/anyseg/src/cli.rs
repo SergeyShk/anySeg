@@ -631,7 +631,7 @@ impl Writer<'_> {
                     }
                     Format::Conllu => {
                         if cut && sentence + 1 == count {
-                            self.conllu.cut_last_sentence();
+                            self.conllu.cut_paragraph();
                         }
                         self.conllu
                             .write(doc, sentence..sentence + 1, &mut self.out);
