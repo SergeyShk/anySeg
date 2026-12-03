@@ -271,7 +271,9 @@ pub(crate) fn read_line<R: Read, E: From<io::Error>>(
             }
             break;
         }
-        let (length, done) = match available
+        // No further than PARAGRAPH: the pieces of a long line do not depend on the size of the reads
+        let room = available.len().min(PARAGRAPH - bytes.len());
+        let (length, done) = match available[..room]
             .iter()
             .position(|&byte| byte == b'\n' || byte == b'\r')
         {
@@ -284,7 +286,7 @@ pub(crate) fn read_line<R: Read, E: From<io::Error>>(
                 }
             },
             Some(at) => (at + 1, true),
-            None => (available.len(), false),
+            None => (room, false),
         };
         bytes.extend_from_slice(&available[..length]);
         reader.consume(length);
@@ -557,6 +559,39 @@ mod tests {
             io::ErrorKind::InvalidData
         );
         assert!(stream.next().is_none());
+    }
+
+    /// Gives at most so many bytes per read
+    struct Short<'a>(&'a [u8], usize);
+
+    impl Read for Short<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let length = self.0.len().min(self.1).min(buffer.len());
+            buffer[..length].copy_from_slice(&self.0[..length]);
+            self.0 = &self.0[length..];
+            Ok(length)
+        }
+    }
+
+    #[test]
+    fn pieces_do_not_depend_on_the_size_of_reads() {
+        let segmenter = Segmenter::new("es").unwrap();
+        let text = "casa perro derecho gato libro mesa ".repeat(PARAGRAPH / 10);
+        let texts = |reader: &mut dyn Read| -> Vec<String> {
+            segmenter
+                .stream(reader)
+                .map(|piece| piece.unwrap().document.text().to_owned())
+                .collect()
+        };
+        let whole = texts(&mut text.as_bytes());
+        assert!(whole.len() > 2);
+        for size in [1, 300, 500, 1000] {
+            assert_eq!(
+                texts(&mut Short(text.as_bytes(), size)),
+                whole,
+                "reads of {size}"
+            );
+        }
     }
 
     #[test]
