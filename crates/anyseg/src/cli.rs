@@ -8,6 +8,7 @@ use std::io::{self, BufRead, BufReader, BufWriter, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::layout::one_line;
+use crate::sentences::Before;
 use crate::stream::{self, Cutter};
 use crate::{ConlluWriter, Document, Language, Segmenter};
 
@@ -529,11 +530,11 @@ impl Writer<'_> {
         self.conllu.start_document();
         self.cutter = Cutter::default();
         let (segmenter, format) = (self.segmenter, self.format);
-        let segment = move |text: String| {
+        let segment = move |text: String, before: Before<'_>| {
             if format == Format::Conllu {
-                segmenter.segment_string(text)
+                segmenter.segment_after(text, before)
             } else {
-                segmenter.segment_tokens(text)
+                segmenter.segment_tokens(text, before)
             }
         };
         let mut bytes = Vec::new();
