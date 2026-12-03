@@ -340,14 +340,22 @@ fn space_after<'a>(misc: Option<&str>, default: &'a str) -> Cow<'a, str> {
 }
 
 fn document(sentences: &[Block<'_>]) -> Result<Document, ConlluError> {
-    let mut text = String::new();
-    let mut tokens = Vec::new();
-    let mut token_words = vec![0];
-    let mut word_tokens = Vec::new();
-    let mut forms = Values::default();
-    let mut columns: [Values; 7] = Default::default();
-    let mut heads = Vec::new();
-    let mut sentence_tokens = Vec::new();
+    let token_count: usize = sentences.iter().map(|sentence| sentence.tokens.len()).sum();
+    let word_count: usize = sentences.iter().map(|sentence| sentence.words.len()).sum();
+    // The text of a sentence and the paragraph break or the space before it
+    let text_length: usize = sentences
+        .iter()
+        .map(|sentence| sentence.text().map_or(0, str::len) + 2)
+        .sum();
+    let mut text = String::with_capacity(text_length);
+    let mut tokens = Vec::with_capacity(token_count);
+    let mut token_words = Vec::with_capacity(token_count + 1);
+    token_words.push(0);
+    let mut word_tokens = Vec::with_capacity(word_count);
+    let mut forms = Values::with_capacity(word_count);
+    let mut columns: [Values; 7] = std::array::from_fn(|_| Values::with_capacity(word_count));
+    let mut heads = Vec::with_capacity(word_count);
+    let mut sentence_tokens = Vec::with_capacity(sentences.len() + 1);
     let mut paragraph_sentences = Vec::new();
     let mut verbatim = Verbatim::default();
     for (index, sentence) in sentences.iter().enumerate() {
@@ -415,6 +423,17 @@ fn document(sentences: &[Block<'_>]) -> Result<Document, ConlluError> {
                 verbatim.multiword.push((token_index, line.to_owned()));
             }
             for word in words.by_ref().take(token.words) {
+                if let Some(head) = word.head
+                    && head as usize > sentence.words.len()
+                {
+                    return Err(ConlluError {
+                        line: token.line,
+                        message: format!(
+                            "the head is {head}, but the sentence has {} words",
+                            sentence.words.len()
+                        ),
+                    });
+                }
                 let (form, values) = word.columns();
                 let form = (token.multiword.is_some() || form != span.slice(&text)).then_some(form);
                 forms.push(form).map_err(|TooLarge| too_large(sentence))?;
@@ -988,6 +1007,11 @@ mod tests {
         for head in ["+0", "00", "-1"] {
             assert!(read(line("1", head)).is_err(), "{head}");
         }
+        // A head past the words of the sentence, as `set_heads` says
+        assert_eq!(
+            read(line("1", "2")).unwrap_err().to_string(),
+            "line 2: the head is 2, but the sentence has 1 words"
+        );
         for empty in ["0.1", "1.1", "1.2"] {
             assert!(read(line("1", "0") + &line(empty, "_")).is_ok(), "{empty}");
         }

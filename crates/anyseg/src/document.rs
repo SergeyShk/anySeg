@@ -166,6 +166,14 @@ impl Values {
         Ok(values.finished())
     }
 
+    /// Values with room for so many items
+    pub(crate) fn with_capacity(items: usize) -> Self {
+        Values {
+            text: String::new(),
+            ends: Vec::with_capacity(items),
+        }
+    }
+
     pub(crate) fn push(&mut self, item: Option<&str>) -> Result<(), TooLarge> {
         let mut end = self.text.len();
         if let Some(value) = item {
