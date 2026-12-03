@@ -284,14 +284,18 @@ fn is_number_line(line: &str, lookalikes: &[(char, char)]) -> bool {
         || is_roman(number, lookalikes)
 }
 
-/// The window of `size` lines of `count` from `around` minus LINE_WINDOW, or all of them if they are no more than one
-/// more than `size`
+/// The window of `size` of `count` lines, from `around` minus LINE_WINDOW but inside the lines
 fn window(count: usize, around: usize, size: usize) -> Range<usize> {
-    if count <= 2 * LINE_WINDOW + 1 {
-        return 0..count;
-    }
     let start = around.saturating_sub(LINE_WINDOW).min(count - size);
     start..start + size
+}
+
+/// Whether a line rhymes with a line close to it: the same letters of the end, another word
+fn has_rhyme(ends: &[Option<(&str, &str)>], index: usize) -> bool {
+    ends[index].is_some_and(|(word, letters)| {
+        (index.saturating_sub(RHYME_WINDOW)..ends.len().min(index + RHYME_WINDOW + 1))
+            .any(|other| ends[other].is_some_and(|(other, end)| end == letters && other != word))
+    })
 }
 
 /// A line that starts with a lowercase letter of a list label, not with the rest of a wrapped line: «б) Об обострении»
@@ -377,7 +381,9 @@ pub(crate) fn split(
         sentence: 0,
         previous_sentence: None,
     };
-    splitter.read_lines();
+    if lines.len() > 1 {
+        splitter.read_lines();
+    }
     let first_line = out.lines.as_ref().map_or(0, Vec::len);
     if let Some(breaks) = out.lines.as_mut() {
         breaks.extend(lines.iter().enumerate().map(|(index, &span)| Line {
@@ -507,8 +513,9 @@ impl Splitter<'_> {
             comma.push(comma[line] + usize::from(verse));
             lower.push(lower[line] + usize::from(wrapped));
         }
-        // The endings of the lines and the running count of the lines with lowercase letters, for verse only
-        let mut ends: Option<Vec<Option<(&str, &str)>>> = None;
+        // The endings of the lines, the running count of the lines that rhyme with a line close to them, which a window
+        // can only lessen, and the running count of the lines with lowercase letters, for verse only
+        let mut ends: Option<(Vec<Option<(&str, &str)>>, Vec<usize>)> = None;
         let mut cased: Option<Vec<usize>> = None;
         let mut breaks = Vec::with_capacity(count - 1);
         let mut last: Option<(Range<usize>, Lines)> = None;
@@ -525,10 +532,17 @@ impl Splitter<'_> {
             let mut verse = comma[pairs.end] > comma[pairs.start];
             let typeset = lower[pairs.end] > lower[pairs.start];
             if !verse && !typeset {
-                let ends = ends.get_or_insert_with(|| {
-                    (0..count).map(|line| ending(text(line), weak)).collect()
+                let (ends, rhymed) = ends.get_or_insert_with(|| {
+                    let ends: Vec<_> = (0..count).map(|line| ending(text(line), weak)).collect();
+                    let mut rhymed = vec![0];
+                    for line in 0..count {
+                        rhymed.push(rhymed[line] + usize::from(has_rhyme(&ends, line)));
+                    }
+                    (ends, rhymed)
                 });
-                verse = self.rhymes(&ends[lines.clone()], lines.clone());
+                // Fewer than half of the lines of the window rhyme in the paragraph: fewer do in the window
+                verse = (rhymed[lines.end] - rhymed[lines.start]) * 2 >= lines.len()
+                    && self.rhymes(&ends[lines.clone()], lines.clone());
             }
             let cased = verse && {
                 let cased = cased.get_or_insert_with(|| {
@@ -595,14 +609,8 @@ impl Splitter<'_> {
             return false;
         }
         let rhymes: Vec<(usize, &str)> = (0..count)
-            .filter_map(|index| {
-                let (word, letters) = ends[index]?;
-                (index.saturating_sub(RHYME_WINDOW)..count.min(index + RHYME_WINDOW + 1))
-                    .any(|other| {
-                        ends[other].is_some_and(|(other, end)| end == letters && other != word)
-                    })
-                    .then_some((index, letters))
-            })
+            .filter(|&index| has_rhyme(ends, index))
+            .filter_map(|index| Some((index, ends[index]?.1)))
             .collect();
         rhymes.len() * 2 >= count
             && match rhymes.as_slice() {
