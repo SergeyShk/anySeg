@@ -40,7 +40,7 @@ mod stream;
 mod tokens;
 mod words;
 
-use sentences::{Before, Split};
+use sentences::{Around, Split};
 use tokens::Exceptions;
 
 pub use conllu::{ConlluError, ConlluWriter, read_conllu};
@@ -261,7 +261,7 @@ impl Segmenter {
     /// other marks inside a word split; the lists of the segmenter add abbreviations and strings
     /// that are one token each.
     pub fn tokenize(&self, text: &str) -> Vec<Span> {
-        self.split(text, false, Before::default()).tokens
+        self.split(text, false, Around::default()).tokens
     }
 
     /// The sentences of a text in order, from the start of the first token to the end of the last.
@@ -275,7 +275,7 @@ impl Segmenter {
     /// final punctuation before a capital letter, except in verse and in text wrapped at the width
     /// of the page (a line of the paragraph goes on with a lowercase letter).
     pub fn sentenize(&self, text: &str) -> Vec<Span> {
-        let split = self.split(text, false, Before::default());
+        let split = self.split(text, false, Around::default());
         let tokens = &split.tokens;
         (0..split.starts.len())
             .map(|index| {
@@ -332,12 +332,12 @@ impl Segmenter {
 
     /// The document of a text as [`segment`](Self::segment) gives it, without a copy of the text
     pub fn segment_string(&self, text: String) -> Document {
-        self.segment_after(text, Before::default())
+        self.segment_around(text, Around::default())
     }
 
     /// The same for a text that goes on with a paragraph of which the stream knows the lines before it
-    pub(crate) fn segment_after(&self, text: String, before: Before<'_>) -> Document {
-        let split = self.split(&text, true, before);
+    pub(crate) fn segment_around(&self, text: String, around: Around<'_>) -> Document {
+        let split = self.split(&text, true, around);
         let mut document = Document::segmented(
             text,
             split.tokens,
@@ -354,8 +354,8 @@ impl Segmenter {
 
     /// The document without the words of its tokens
     #[cfg(feature = "cli")]
-    pub(crate) fn segment_tokens(&self, text: String, before: Before<'_>) -> Document {
-        let split = self.split(&text, true, before);
+    pub(crate) fn segment_tokens(&self, text: String, around: Around<'_>) -> Document {
+        let split = self.split(&text, true, around);
         Document::segmented(
             text,
             split.tokens,
@@ -365,13 +365,13 @@ impl Segmenter {
         )
     }
 
-    fn split(&self, text: &str, lines: bool, before: Before<'_>) -> Split {
+    fn split(&self, text: &str, lines: bool, around: Around<'_>) -> Split {
         split_text(
             text,
             lang::tables(self.language),
             &self.exceptions,
             lines,
-            before,
+            around,
         )
     }
 }
@@ -387,7 +387,7 @@ fn split_text(
     tables: &lang::Tables,
     exceptions: &Exceptions,
     lines: bool,
-    before: Before<'_>,
+    around: Around<'_>,
 ) -> Split {
     let mut split = Split {
         tokens: Vec::with_capacity(text.len() / 8),
@@ -395,8 +395,18 @@ fn split_text(
         ..Split::default()
     };
     let mut paragraph = Vec::new();
-    let mut before = Some(before);
-    for paragraph_lines in layout::paragraphs(text) {
+    let paragraphs = layout::paragraphs(text);
+    let last = paragraphs.len().saturating_sub(1);
+    for (index, paragraph_lines) in paragraphs.into_iter().enumerate() {
+        // The lines before the text go with its first paragraph, and the lines after it with the last
+        let first = index == 0 && !(around.before.is_empty() && around.prefix.is_empty());
+        let after = index == last && !around.after.is_empty();
+        let around = Around {
+            before: if first { around.before } else { &[] },
+            prefix: if first { around.prefix } else { "" },
+            after: if after { around.after } else { &[] },
+            long: around.long && (first || after),
+        };
         let span = Span {
             start: paragraph_lines[0].start,
             end: paragraph_lines[paragraph_lines.len() - 1].end,
@@ -409,7 +419,7 @@ fn split_text(
             &paragraph,
             tables,
             exceptions,
-            before.take().unwrap_or_default(),
+            around,
             &mut split,
         );
     }
