@@ -250,7 +250,7 @@ fn plain_number(text: &str) -> Option<usize> {
 /// # Errors
 ///
 /// [`ConlluError`] on a line that is not a comment, a blank line or a token line of 10 columns, on an ID or a head
-/// that cannot be read, on IDs out of order, on a multiword token without all its words, on a comment after the
+/// that cannot be read, on a head past the words of its sentence, on IDs out of order, on a multiword token without all its words, on a comment after the
 /// token lines of a sentence, on a sentence without words, on forms that do not match the `# text` of their
 /// sentence or a `# text` with characters that no token has, and on a text that does not end with a blank line.
 pub fn read_conllu(input: &str) -> Result<Vec<Document>, ConlluError> {
@@ -1007,10 +1007,18 @@ mod tests {
         for head in ["+0", "00", "-1"] {
             assert!(read(line("1", head)).is_err(), "{head}");
         }
-        // A head past the words of the sentence, as `set_heads` says
+        // A head past the words of its sentence, as `set_heads` says, though the document has more; an empty node is no
+        // word of it
+        let second = format!(
+            "{}\n# text = x x\n{}{}{}",
+            line("1", "0"),
+            line("1", "0"),
+            line("1.1", "_"),
+            line("2", "3")
+        );
         assert_eq!(
-            read(line("1", "2")).unwrap_err().to_string(),
-            "line 2: the head is 2, but the sentence has 1 words"
+            read(second).unwrap_err().to_string(),
+            "line 7: the head is 3, but the sentence has 2 words"
         );
         for empty in ["0.1", "1.1", "1.2"] {
             assert!(read(line("1", "0") + &line(empty, "_")).is_ok(), "{empty}");
