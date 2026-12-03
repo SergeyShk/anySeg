@@ -33,6 +33,10 @@ pub struct Piece {
     pub start: usize,
     /// The first paragraph of the document goes on with the last one of the piece before it
     pub continued: bool,
+    /// The last paragraph of the document goes on in the next piece, cut by the length of the piece between sentences or,
+    /// in a sentence longer than 256 KiB, at a line break, a space or a character: the document ends with the space
+    /// after the cut, which [`ConlluWriter::cut_paragraph`](crate::ConlluWriter::cut_paragraph) writes
+    pub cut: bool,
     /// The same offset in characters
     #[doc(hidden)]
     pub char_start: usize,
@@ -48,6 +52,7 @@ pub(crate) struct Cut {
     start: usize,
     char_start: usize,
     pub(crate) continued: bool,
+    pub(crate) cut: bool,
 }
 
 impl Cut {
@@ -63,6 +68,7 @@ impl Cut {
             document,
             start: self.start,
             continued: self.continued,
+            cut: self.cut,
             char_start: self.char_start,
         }
     }
@@ -84,6 +90,11 @@ pub(crate) struct Cutter {
     char_start: usize,
     /// Pieces of long lines of separators left out of the text: their position in it, bytes and characters
     dropped: Vec<(usize, usize, usize)>,
+    /// The separators that the last cut sentence took with it: with what is read next they may end its paragraph
+    after_cut: String,
+    /// The text reached PARAGRAPH at the end of a line: it is cut when the next line comes, with the indent of that
+    /// line, unless a blank line or the end of the input ends the paragraph first
+    long: bool,
     /// The pieces cut and not yet taken
     pub(crate) pieces: VecDeque<Cut>,
 }
@@ -106,13 +117,23 @@ impl Cutter {
     ) {
         self.blank = (first || self.blank) && blank(line);
         if !self.blank {
-            self.text.push_str(line);
-            if self.text.len() >= PARAGRAPH || !ended {
+            let mut line = line;
+            if std::mem::take(&mut self.long) {
+                let indent = line.len() - line.trim_start().len();
+                self.text.push_str(&line[..indent]);
                 self.cut_long(segment);
+                line = &line[indent..];
+            }
+            self.text.push_str(line);
+            if !ended {
+                self.cut_long(segment);
+            } else if self.text.len() >= PARAGRAPH {
+                self.long = true;
             }
         } else if ended || closes_paragraph(&format!("\n{line}")) {
             // A blank line ends the paragraphs before it, and so does a piece of a long line of separators that holds
             // the end of a paragraph
+            self.long = false;
             if blank(&self.text) {
                 self.continued = false;
             }
@@ -143,31 +164,33 @@ impl Cutter {
         self.ready = 0;
         let document = segment(ready);
         let (count, length) = (document.sentence_count(), document.text().len());
-        self.emit(document, count, length);
+        self.emit(document, count, length, false);
         self.continued = false;
     }
 
     /// The rest of the text, at the end of the input
     pub(crate) fn finish(&mut self, segment: &dyn Fn(String) -> Document) {
+        self.long = false;
         self.ready = self.text.len();
         self.cut_ready(segment);
     }
 
     /// A text without a blank line that reached PARAGRAPH, without its last sentence, which the next line may go on
     /// with: it stays at the start of the text, and the next piece continues its paragraph. One sentence longer than
-    /// PARAGRAPH goes out whole, and the separators after it stay: with the next line they may end the paragraph
+    /// PARAGRAPH goes out whole with the separators after it, as a cut sentence: a blank line read next ends the
+    /// paragraph by itself
     fn cut_long(&mut self, segment: &dyn Fn(String) -> Document) {
         let document = segment(std::mem::take(&mut self.text));
         let count = document.sentence_count();
         let (written, keep) = match count {
             0 => (0, document.text().len()),
-            1 => (1, document.sentence(0).span.end),
+            1 => (1, document.text().len()),
             _ => (count - 1, document.sentence(count - 1).span.start),
         };
         // The last sentence may itself start a paragraph (after U+2029), and the separators dropped may end one
         let continued = match count {
             0 => self.continued && !closes_paragraph(document.text()),
-            1 => true,
+            1 => !closes_paragraph(&document.text()[document.sentence(0).span.end..]),
             _ => {
                 document
                     .paragraph(document.paragraph_count() - 1)
@@ -177,14 +200,20 @@ impl Cutter {
             }
         };
         let rest = document.text()[keep..].to_owned();
-        self.emit(document, written, keep);
+        let after_cut = match count {
+            1 => document.text()[document.sentence(0).span.end..].to_owned(),
+            _ => String::new(),
+        };
+        self.emit(document, written, keep, continued);
+        self.after_cut = after_cut;
         self.continued = continued;
         self.text = rest;
         self.ready = 0;
     }
 
-    /// The piece of the first `sentences` of a document of the text, whose first `keep` bytes it takes
-    fn emit(&mut self, document: Document, sentences: usize, keep: usize) {
+    /// The piece of the first `sentences` of a document of the text, whose first `keep` bytes it takes; `cut` - its last
+    /// paragraph goes on in the next piece
+    fn emit(&mut self, document: Document, sentences: usize, keep: usize, cut: bool) {
         let (start, char_start) = (self.start, self.char_start);
         self.char_start += document.text()[..keep].chars().count();
         self.start += keep;
@@ -205,7 +234,8 @@ impl Cutter {
             .tokens()
             .first()
             .map_or("", |token| &document.text()[..token.start]);
-        let continued = std::mem::take(&mut self.continued) && !closes_paragraph(lead);
+        let lead = std::mem::take(&mut self.after_cut) + lead;
+        let continued = std::mem::take(&mut self.continued) && !closes_paragraph(&lead);
         self.pieces.push_back(Cut {
             document,
             sentences,
@@ -213,6 +243,7 @@ impl Cutter {
             start,
             char_start,
             continued,
+            cut,
         });
     }
 }
@@ -271,7 +302,9 @@ pub(crate) fn read_line<R: Read, E: From<io::Error>>(
             }
             break;
         }
-        let (length, done) = match available
+        // No further than PARAGRAPH: the pieces of a long line do not depend on the size of the reads
+        let room = available.len().min(PARAGRAPH - bytes.len());
+        let (length, done) = match available[..room]
             .iter()
             .position(|&byte| byte == b'\n' || byte == b'\r')
         {
@@ -284,7 +317,7 @@ pub(crate) fn read_line<R: Read, E: From<io::Error>>(
                 }
             },
             Some(at) => (at + 1, true),
-            None => (available.len(), false),
+            None => (room, false),
         };
         bytes.extend_from_slice(&available[..length]);
         reader.consume(length);
@@ -557,6 +590,100 @@ mod tests {
             io::ErrorKind::InvalidData
         );
         assert!(stream.next().is_none());
+    }
+
+    /// Gives at most so many bytes per read
+    struct Short<'a>(&'a [u8], usize);
+
+    impl Read for Short<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let length = self.0.len().min(self.1).min(buffer.len());
+            buffer[..length].copy_from_slice(&self.0[..length]);
+            self.0 = &self.0[length..];
+            Ok(length)
+        }
+    }
+
+    #[test]
+    fn pieces_do_not_depend_on_the_size_of_reads() {
+        let segmenter = Segmenter::new("es").unwrap();
+        let text = "casa perro derecho gato libro mesa ".repeat(PARAGRAPH / 10);
+        let texts = |reader: &mut dyn Read| -> Vec<String> {
+            segmenter
+                .stream(reader)
+                .map(|piece| piece.unwrap().document.text().to_owned())
+                .collect()
+        };
+        let whole = texts(&mut text.as_bytes());
+        assert!(whole.len() > 2);
+        for size in [1, 300, 500, 1000] {
+            assert_eq!(
+                texts(&mut Short(text.as_bytes(), size)),
+                whole,
+                "reads of {size}"
+            );
+        }
+    }
+
+    /// The CoNLL-U of the pieces of a text, written as the pieces tell, read back
+    fn read_back(language: &str, text: &str) -> (Vec<Piece>, String) {
+        let pieces: Vec<Piece> = Segmenter::new(language)
+            .unwrap()
+            .stream(text.as_bytes())
+            .collect::<io::Result<_>>()
+            .unwrap();
+        let mut writer = crate::ConlluWriter::new();
+        let mut conllu = String::new();
+        for piece in &pieces {
+            if piece.continued {
+                writer.continue_paragraph();
+            }
+            if piece.cut {
+                writer.cut_paragraph();
+            }
+            writer.write(
+                &piece.document,
+                0..piece.document.sentence_count(),
+                &mut conllu,
+            );
+        }
+        let read = crate::read_conllu(&conllu).unwrap();
+        let text = read
+            .iter()
+            .map(Document::text)
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        (pieces, text)
+    }
+
+    #[test]
+    fn cut_paragraphs_keep_the_space_after_the_cut() {
+        // One sentence of many lines, a sentence per line and lines with an indent: the CoNLL-U of the pieces reads
+        // back as the text, with the line breaks and indents at the cuts
+        for (language, line) in [
+            ("es", "casa perro derecho gato\n"),
+            ("es", "Esto es una frase corta.\n"),
+            ("ru", "  мама мыла раму\n"),
+            ("ru", "\tМама мыла раму.\n"),
+        ] {
+            let text = line.repeat(3 * PARAGRAPH / line.len());
+            let (pieces, read) = read_back(language, &text);
+            assert!(pieces.len() > 2, "{line:?}");
+            let (last, cut) = pieces.split_last().unwrap();
+            assert!(!last.cut && cut.iter().all(|piece| piece.cut), "{line:?}");
+            assert_eq!(read, text.trim_end(), "{line:?}");
+        }
+        // A paragraph that ends right after the length is reached, at the end or at a blank line, is not cut there
+        let line = "casa perro derecho gato\n";
+        let full = line.repeat(PARAGRAPH / line.len() + 1);
+        for text in [full.clone(), format!("{full}\nOtra cosa.\n")] {
+            let (pieces, read) = read_back("es", &text);
+            assert!(
+                !pieces[0].cut && pieces[0].document.sentence_count() == 1,
+                "{text:.30?}"
+            );
+            assert_eq!(read, text.trim_end());
+        }
     }
 
     #[test]
