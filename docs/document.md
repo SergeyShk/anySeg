@@ -431,7 +431,7 @@ The documents of a text in CoNLL-U, in order. The comment `newdoc` starts a docu
 
 Exceptions:
 
-- `ValueError` - the text does not end with a blank line, a line is neither a comment, a blank line nor a token line of 10 columns with plain numbers for IDs, in order, and for a head, a comment follows token lines, a sentence has no words or a multiword token misses some, or the forms do not match the text of their sentence or the text holds characters that no token has.
+- `ValueError` - the text does not end with a blank line, a line is neither a comment, a blank line nor a token line of 10 columns with plain numbers for IDs, in order, and for a head, a head is past the words of its sentence, a comment follows token lines, a sentence has no words or a multiword token misses some, or the forms do not match the text of their sentence or the text holds characters that no token has.
 
 === "Code"
 
