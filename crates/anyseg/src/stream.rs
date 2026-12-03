@@ -672,16 +672,33 @@ mod tests {
         let pieces = same_as_whole("ru", &text);
         assert!(pieces.len() > 5 && pieces[1..].iter().all(|piece| piece.continued));
         // A paragraph separator ends the lines around: the wrapped lines before it do not make the headings typeset
-        let wrapped: String = (1..250)
+        let wrapped: String = (1..350)
             .map(|line| match line % 50 {
                 0 => "Строка кончается\nи продолжается.\n",
                 _ => "Текст идет тут.\n",
             })
             .collect();
-        let headings: String = (0..100)
+        let headings: String = (0..300)
             .map(|chapter| format!("Глава {chapter}\nТекст главы идет тут.\n"))
             .collect();
         same_as_whole("ru", &format!("{}\u{2029}{headings}", wrapped.trim_end()));
+        // A window at the end of a paragraph reaches 2 * LINE_WINDOW lines back, past the cut before it
+        let headings: String = (0..230)
+            .map(|chapter| match chapter {
+                130 => format!(
+                    "Глава {chapter}\nТекст главы идет тут.\nСтрока кончается\nи продолжается.\n"
+                ),
+                _ => format!("Глава {chapter}\nТекст главы идет тут.\n"),
+            })
+            .collect();
+        same_as_whole(
+            "ru",
+            &format!(
+                "{}\u{2029}{}",
+                headings.trim_end(),
+                "Текст идет тут.\n".repeat(300)
+            ),
+        );
         // Lines that rhyme around a line longer than PARAGRAPH
         let long = "Слова идут. ".repeat(PARAGRAPH / 10);
         same_as_whole(
