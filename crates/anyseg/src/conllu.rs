@@ -1276,10 +1276,10 @@ mod tests {
     #[test]
     #[cfg(feature = "ru")]
     fn generated_spaces() {
-        let text = "а\u{a0}б\u{200b}в\u{2028}г \u{feff}\u{3000}д\r\nе\tж\u{a0}\u{a0}з.\nИ";
+        let text = "а\u{a0}б\u{200b}в\u{2028}г \u{feff}\u{3000}д\r\nе\tж\u{a0}\u{a0}з.\nЮ";
         let mut doc = crate::Segmenter::new("ru").unwrap().segment(text);
         let tokens: Vec<&str> = doc.tokens().iter().map(|span| span.slice(text)).collect();
-        assert_eq!(tokens, ["а", "б", "в", "г", "д", "е", "ж", "з.", "И"]);
+        assert_eq!(tokens, ["а", "б", "в", "г", "д", "е", "ж", "з.", "Ю"]);
         doc = Document::from_tokens(text.to_owned(), doc.tokens().to_vec(), Some(&[8])).unwrap();
         let misc: Vec<String> = doc
             .to_conllu()

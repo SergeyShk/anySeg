@@ -1002,8 +1002,8 @@ mod tests {
             "--tokens",
             tokens.to_str().unwrap(),
         ];
-        let (code, out, _) = command(&args, "Язык C++ - сущ. Это".as_bytes());
-        assert_eq!((code, out.as_str()), (0, "Язык\nC++\n-\nсущ.\nЭто\n\n"));
+        let (code, out, _) = command(&args, "Язык C++ - сущ. Пример".as_bytes());
+        assert_eq!((code, out.as_str()), (0, "Язык\nC++\n-\nсущ.\nПример\n\n"));
         std::fs::write(&tokens, "ok\nтри слова\n").unwrap();
         let (code, out, err) = command(&args, b"text");
         assert_eq!((code, out.as_str()), (1, ""));

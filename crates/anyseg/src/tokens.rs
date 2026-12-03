@@ -1177,6 +1177,16 @@ impl Scanner<'_> {
         {
             return true;
         }
+        // A particle after a hyphen is a word of its own: «Извольте-с. Потом»
+        if !word.contains(char::is_uppercase)
+            && self.tables.particles.contains(&word_key)
+            && self.text[..start]
+                .strip_suffix('-')
+                .and_then(|before| before.chars().next_back())
+                .is_some_and(is_alpha)
+        {
+            return false;
+        }
         if word_key.chars().count() == 1 {
             // An uppercase letter is an initial; a lowercase one is an abbreviation unless it is a word
             return word.chars().any(char::is_uppercase)
@@ -2170,7 +2180,7 @@ mod spanish {
         assert_eq!(tokens("DR. Juan Pérez"), ["DR.", "Juan", "Pérez"]);
         assert_eq!(tokens("La Col. Roma"), ["La", "Col.", "Roma"]);
         assert_eq!(tokens("Vid. García"), ["Vid.", "García"]);
-        assert_eq!(tokens("Comí col. Luego"), ["Comí", "col.", "Luego"]);
+        assert_eq!(tokens("Comí col. Luego"), ["Comí", "col", ".", "Luego"]);
         assert_eq!(tokens("Una vid. Luego"), ["Una", "vid", ".", "Luego"]);
     }
 }

@@ -25,7 +25,7 @@ A word keeps its stress marks and soft hyphens, and a word with an apostrophe is
 
 ### Abbreviations and initials { #abbreviations }
 
-A common abbreviation keeps its period: «г.», «т.», «е.», «тыс.», «руб.», «им.», «окт.»; so does a single letter - an initial «А.» or a lowercase letter of an abbreviation, except the word «я». At the end of a sentence, the period of an abbreviation is a token of its own: «т. д.» at the end gives «т.», «д», «.». More abbreviations can be [added to the segmenter](segmenter.md#lists).
+A common abbreviation keeps its period: «г.», «т.», «е.», «тыс.», «руб.», «им.», «окт.»; so does a single letter - an initial «А.» or a lowercase letter of an abbreviation, except the word «я» and the particle after a hyphen: «знаю-с.» gives «знаю», «-», «с», «.». At the end of a sentence, the period of an abbreviation is a token of its own: «т. д.» at the end gives «т.», «д», «.». More abbreviations can be [added to the segmenter](segmenter.md#lists).
 
 === "Code"
 
@@ -142,7 +142,7 @@ A paragraph always starts a sentence. Inside it, a sentence ends at final marks 
 
 ### Abbreviations { #sentence-abbreviations }
 
-An abbreviation ends a sentence before a capital letter when the language lists it as one that usually stands at the end - «т. д.», «т. п.», «др.», «и пр.», «проч.», «н. э.», «тел.» - or when it follows a number: «в 1914 г.», «15 000 р.», «60 км/ч.». Other abbreviations and initials do not end a sentence: «г. Москва», «А. С. Пушкин». A single letter that is not an initial does: a Latin letter before a Russian word, as a variable or a name - «через x. Тогда», «Петра I. У него» - and a capital letter after a quantity, as a unit: «5 А. Напряжение», but not after a year, a date or a time: «в 12:00 В. Путин».
+An abbreviation ends a sentence before a capital letter when the language lists it as one that usually stands at the end - «т. д.», «т. п.», «др.», «и пр.», «проч.», «н. э.», «тел.» - or when it follows a number: «в 1914 г.», «15 000 р.», «60 км/ч.». Other abbreviations and initials do not end a sentence: «г. Москва», «А. С. Пушкин». A single letter that is not an initial does: a Latin letter before a Russian word, as a variable or a name - «через x. Тогда», «Петра I. У него» - and a capital letter after a quantity, as a unit: «5 А. Напряжение», but not after a year, a date or a time: «в 12:00 В. Путин». Before a word that no name starts with - a pronoun, a conjunction, a preposition, a particle - a sentence ends after a single capital letter, «витамин В. Он», and after a lowercase abbreviation that is also a word: «отвечал им. Когда же», but «школа им. Пушкина». In brackets and before quotes such an abbreviation refers to a title and goes on: «(см. Как работать)», «с. г. "О законе"».
 
 === "Code"
 
@@ -206,7 +206,7 @@ A paragraph is the part of the text between blank lines (or the paragraph separa
 
 *   before a list item - a bullet, an emoji, «1)», «1.», «а)» - or a line of dialogue; a dash at the end of the line before a line of dialogue closes that line: «Кто там? —»;
 *   at a line without words: «***», «-», and before a number alone on a line, the number of a stanza or a chapter: «5», «IV.» - but not the number of a page, an Arabic one between a line without a final mark and a lowercase one; after a Roman number alone on a line, with a period or without, before a capital letter: «II¶Две жизни не прожить». A Roman number is one in its standard form, «XXIV», with Cyrillic «Х» and «І» for the Roman letters they look like;
-*   after a line without final punctuation before a line with a capital letter: a heading, a line of a post. This rule is silent in text wrapped at the width of the page, where some line goes on with a lowercase letter, and in verse, except after a line without lowercase letters in a paragraph that has them, which is a heading. In verse a line of one letter is a word, not a heading, unless it is a Roman number: «Я», but «V». A paragraph reads as verse when some line ends with a comma or a semicolon before a line with a capital letter, or when its lines rhyme. Verse without rhymes and such marks splits by lines, as a post does.
+*   after a line without final punctuation before a line with a capital letter: a heading, a line of a post. This rule is silent in text wrapped at the width of the page, where some line goes on with a lowercase letter other than that of a list label «б)», and in verse, except after a line without lowercase letters in a paragraph that has them, which is a heading. In verse a line of one letter is a word, not a heading, unless it is a Roman number: «Я», but «V». A paragraph reads as verse when some line ends with a comma or a semicolon before a line with a capital letter, or when its lines rhyme. Verse without rhymes and such marks splits by lines, as a post does.
 
 ![Three paragraphs: verse, where a sentence goes on across the lines the author broke; text wrapped at the width of the page; a list and a heading, where every line starts a sentence](img/lines.svg)
 
