@@ -304,6 +304,8 @@ struct Splitter<'a> {
     cased: bool,
     /// Some line goes on with a lowercase letter, as in text wrapped at the width of a page
     typeset: bool,
+    /// Some token has a capital letter; in a paragraph without them a lowercase letter starts a sentence after a mark
+    capitals: bool,
     /// The first token of the current sentence
     sentence: usize,
     /// The first token of the sentence before it
@@ -344,6 +346,9 @@ pub(crate) fn split(
         verse: false,
         cased: false,
         typeset: false,
+        capitals: tokens
+            .iter()
+            .any(|span| span.slice(text).contains(char::is_uppercase)),
         sentence: 0,
         previous_sentence: None,
     };
@@ -655,7 +660,10 @@ impl Splitter<'_> {
         let source =
             matches!(self.piece(last), "»" | "”" | "\"" | "''") && self.piece(last + 1) == "(";
         let boundary = if marks {
-            words && !source && !self.list_number(index) && self.starts(last + 1, true)
+            words
+                && !source
+                && !self.list_number(index)
+                && (self.starts(last + 1, true) || self.starts_uncased(index, last + 1))
         } else {
             is_abbreviation(piece)
                 && self.starts(last + 1, false)
@@ -926,6 +934,25 @@ impl Splitter<'_> {
             }
         }
         false
+    }
+
+    /// Whether a lowercase word after the final mark at `index` starts a sentence in a paragraph without capital letters,
+    /// as a chat or the output of speech recognition: «привет. как дела? норм», but not after an ellipsis, a mark in
+    /// brackets, «13 (?) августа», or an exclamation or a question opened inside the sentence: «pero vos, ¡miserable! que»
+    fn starts_uncased(&self, index: usize, next: usize) -> bool {
+        let mark = self.piece(index);
+        let opened_inside = || {
+            (self.sentence + 1..index).any(|position| {
+                self.is_inverted(self.piece(position))
+                    && (self.sentence..position).any(|before| has_word(self.piece(before)))
+            })
+        };
+        !self.capitals
+            && !mark.contains('…')
+            && !mark.contains("..")
+            && self.piece(next).starts_with(char::is_lowercase)
+            && !(index > 0 && self.piece(index - 1) == "(")
+            && !opened_inside()
     }
 
     /// Whether a round bracket opened in the current sentence before `index` is still open
@@ -1508,6 +1535,18 @@ mod tests {
                 "В настоящее время мы видим рост."
             ]
         );
+    }
+
+    #[test]
+    fn paragraphs_without_capitals() {
+        assert_eq!(
+            sentences("привет. как дела? норм! ну… ладно"),
+            ["привет.", "как дела?", "норм!", "ну… ладно"]
+        );
+        for text in ["Привет. как дела?", "письмо от 13 (?) августа 1902"]
+        {
+            assert_eq!(sentences(text), [text]);
+        }
     }
 
     #[test]
@@ -2255,6 +2294,13 @@ mod spanish {
         // A lowercase abbreviation goes on before such a word, as names and addresses start with articles; a lowercase
         // letter does not
         whole("Vive en la av. La Marina.");
+        // In a paragraph without capitals a lowercase letter starts a sentence, unless the mark closes an exclamation
+        // or a question opened inside it
+        assert_eq!(
+            sentences("hola. como estas? bien, gracias."),
+            ["hola.", "como estas?", "bien, gracias."]
+        );
+        whole("pero vos, ¡miserable! que sois hombre.");
         assert_eq!(
             sentences("Buscó avena con h. No la halló."),
             ["Buscó avena con h.", "No la halló."]
