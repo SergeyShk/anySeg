@@ -298,7 +298,7 @@ fn window(count: usize, around: usize, size: usize) -> Range<usize> {
 /// The lines of a paragraph before a text that goes on with it, as a stream that cut the paragraph knows them
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Before<'a> {
-    /// Up to LINE_WINDOW full lines before the line where the text begins, in order
+    /// Up to 2 * LINE_WINDOW full lines before the line where the text begins, in order
     pub(crate) lines: &'a [String],
     /// The start of the line where the text begins, which the pieces before it hold
     pub(crate) prefix: &'a str,
@@ -353,6 +353,8 @@ struct Splitter<'a> {
     sentence: usize,
     /// The first token of the sentence before it
     previous_sentence: Option<usize>,
+    /// Round brackets of the current sentence opened before the token read and not closed
+    open: usize,
 }
 
 /// What the lines around a line break tell of their paragraph
@@ -406,6 +408,7 @@ pub(crate) fn split(
         capitals_whole: OnceCell::new(),
         sentence: 0,
         previous_sentence: None,
+        open: 0,
     };
     // The first line whole, without the separators before it, as in the whole text
     let prefix = before.prefix.trim_start_matches(is_separator);
@@ -436,6 +439,11 @@ pub(crate) fn split(
         for position in index..=last {
             words = words || has_word(splitter.piece(position));
             let span = tokens[position];
+            match tokens[position].slice(text) {
+                "(" => splitter.open += 1,
+                ")" => splitter.open = splitter.open.saturating_sub(1),
+                _ => {}
+            }
             let piece = splitter.piece(position);
             let ends = position == last && (boundary || last + 1 == tokens.len());
             if ends
@@ -471,6 +479,7 @@ pub(crate) fn split(
             words = false;
             splitter.previous_sentence = Some(splitter.sentence);
             splitter.sentence = last + 1;
+            splitter.open = 0;
         }
         index = last + 1;
     }
@@ -665,16 +674,11 @@ impl Splitter<'_> {
     /// Whether all lines are within 30 % of the middle length and a mark closes the last one, which the lines of a
     /// post seldom have
     fn metre(&self, lines: Range<usize>) -> bool {
-        let lines = &self.lines[lines];
-        if lines
-            .last()
-            .is_some_and(|line| ends_open(line.slice(self.text)))
-        {
+        if ends_open(self.line_text(lines.end - 1)) {
             return false;
         }
         let mut lengths: Vec<usize> = lines
-            .iter()
-            .map(|line| line.slice(self.text).chars().count())
+            .map(|line| self.line_text(line).chars().count())
             .collect();
         lengths.sort_unstable();
         let middle = lengths[lengths.len() / 2];
@@ -707,7 +711,7 @@ impl Splitter<'_> {
                 .filter(|&c| is_alpha(c))
                 .nth(1)
                 .is_some()
-            && !self.in_brackets(index);
+            && !self.in_brackets();
         let emoticon = smile || is_emoticon(piece, self.tables);
         if !candidate && !stars && !emoticon {
             return (index, false);
@@ -836,7 +840,7 @@ impl Splitter<'_> {
                             || piece.chars().count() == 2)
                         && self.piece(last + 1).starts_with(is_alpha)
                         && self.opener(last + 1)
-                        && !self.in_brackets(index)))
+                        && !self.in_brackets()))
                 && !self.final_abbreviation_goes_on(index)
                 // A bracket after such an abbreviation explains it: «Gold Inc. (FCX)», «12 ene. (EFE)»
                 && (!self.tables.conventions.written_final_abbreviations
@@ -1121,17 +1125,9 @@ impl Splitter<'_> {
             && !opened_inside()
     }
 
-    /// Whether a round bracket opened in the current sentence before `index` is still open
-    fn in_brackets(&self, index: usize) -> bool {
-        let mut open = 0usize;
-        for position in self.sentence..index {
-            match self.piece(position) {
-                "(" => open += 1,
-                ")" => open = open.saturating_sub(1),
-                _ => {}
-            }
-        }
-        open > 0
+    /// Whether a round bracket opened in the current sentence before the token read is still open
+    fn in_brackets(&self) -> bool {
+        self.open > 0
     }
 
     /// Whether the first word from `next` is one that seldom follows an initial or an abbreviation: «El», «Когда»
@@ -1177,7 +1173,7 @@ impl Splitter<'_> {
                 && index > self.sentence
                 && letter.is_uppercase()
                 && opener()
-                && !self.in_brackets(index)
+                && !self.in_brackets()
                 // The first item of a series after a colon stays with its text: «EXPONEN: I. La empresa»
                 && !(self.tables.conventions.roman_items
                     && self.piece(index - 1) == ":"
@@ -2225,6 +2221,11 @@ mod tests {
         assert_eq!(
             sentences("Привет)\nКак дела?\nAB) Оба"),
             ["Привет)", "Как дела?", "AB) Оба"]
+        );
+        // Only a bracket of the sentence itself keeps a smile from ending it
+        assert_eq!(
+            sentences("Цены растут (см. выше. Это важно. Спасибо) Пока."),
+            ["Цены растут (см. выше.", "Это важно.", "Спасибо)", "Пока."]
         );
         assert_eq!(
             sentences("Также .NET и Node.js. Он ушёл .Она пришла"),
