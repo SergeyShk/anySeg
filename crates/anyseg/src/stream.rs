@@ -33,6 +33,9 @@ pub struct Piece {
     pub start: usize,
     /// The first paragraph of the document goes on with the last one of the piece before it
     pub continued: bool,
+    /// The last sentence of the document goes on in the next piece: a sentence longer than 256 KiB, cut after a line
+    /// or a space, which the document keeps at its end; [`ConlluWriter::cut_last_sentence`](crate::ConlluWriter::cut_last_sentence) writes it
+    pub cut: bool,
     /// The same offset in characters
     #[doc(hidden)]
     pub char_start: usize,
@@ -48,6 +51,7 @@ pub(crate) struct Cut {
     start: usize,
     char_start: usize,
     pub(crate) continued: bool,
+    pub(crate) cut: bool,
 }
 
 impl Cut {
@@ -63,6 +67,7 @@ impl Cut {
             document,
             start: self.start,
             continued: self.continued,
+            cut: self.cut,
             char_start: self.char_start,
         }
     }
@@ -84,6 +89,8 @@ pub(crate) struct Cutter {
     char_start: usize,
     /// Pieces of long lines of separators left out of the text: their position in it, bytes and characters
     dropped: Vec<(usize, usize, usize)>,
+    /// The separators that the last cut sentence took with it: with what is read next they may end its paragraph
+    after_cut: String,
     /// The pieces cut and not yet taken
     pub(crate) pieces: VecDeque<Cut>,
 }
@@ -143,7 +150,7 @@ impl Cutter {
         self.ready = 0;
         let document = segment(ready);
         let (count, length) = (document.sentence_count(), document.text().len());
-        self.emit(document, count, length);
+        self.emit(document, count, length, false);
         self.continued = false;
     }
 
@@ -155,19 +162,20 @@ impl Cutter {
 
     /// A text without a blank line that reached PARAGRAPH, without its last sentence, which the next line may go on
     /// with: it stays at the start of the text, and the next piece continues its paragraph. One sentence longer than
-    /// PARAGRAPH goes out whole, and the separators after it stay: with the next line they may end the paragraph
+    /// PARAGRAPH goes out whole with the separators after it, as a cut sentence: a blank line read next ends the
+    /// paragraph by itself
     fn cut_long(&mut self, segment: &dyn Fn(String) -> Document) {
         let document = segment(std::mem::take(&mut self.text));
         let count = document.sentence_count();
         let (written, keep) = match count {
             0 => (0, document.text().len()),
-            1 => (1, document.sentence(0).span.end),
+            1 => (1, document.text().len()),
             _ => (count - 1, document.sentence(count - 1).span.start),
         };
         // The last sentence may itself start a paragraph (after U+2029), and the separators dropped may end one
         let continued = match count {
             0 => self.continued && !closes_paragraph(document.text()),
-            1 => true,
+            1 => !closes_paragraph(&document.text()[document.sentence(0).span.end..]),
             _ => {
                 document
                     .paragraph(document.paragraph_count() - 1)
@@ -177,14 +185,20 @@ impl Cutter {
             }
         };
         let rest = document.text()[keep..].to_owned();
-        self.emit(document, written, keep);
+        let after_cut = match count {
+            1 => document.text()[document.sentence(0).span.end..].to_owned(),
+            _ => String::new(),
+        };
+        self.emit(document, written, keep, count == 1 && continued);
+        self.after_cut = after_cut;
         self.continued = continued;
         self.text = rest;
         self.ready = 0;
     }
 
-    /// The piece of the first `sentences` of a document of the text, whose first `keep` bytes it takes
-    fn emit(&mut self, document: Document, sentences: usize, keep: usize) {
+    /// The piece of the first `sentences` of a document of the text, whose first `keep` bytes it takes; `cut` - its last
+    /// sentence goes on in the next piece
+    fn emit(&mut self, document: Document, sentences: usize, keep: usize, cut: bool) {
         let (start, char_start) = (self.start, self.char_start);
         self.char_start += document.text()[..keep].chars().count();
         self.start += keep;
@@ -205,7 +219,8 @@ impl Cutter {
             .tokens()
             .first()
             .map_or("", |token| &document.text()[..token.start]);
-        let continued = std::mem::take(&mut self.continued) && !closes_paragraph(lead);
+        let lead = std::mem::take(&mut self.after_cut) + lead;
+        let continued = std::mem::take(&mut self.continued) && !closes_paragraph(&lead);
         self.pieces.push_back(Cut {
             document,
             sentences,
@@ -213,6 +228,7 @@ impl Cutter {
             start,
             char_start,
             continued,
+            cut,
         });
     }
 }
@@ -592,6 +608,40 @@ mod tests {
                 "reads of {size}"
             );
         }
+    }
+
+    #[test]
+    fn cut_sentence_keeps_the_space_after_the_cut() {
+        // One sentence of many lines, longer than PARAGRAPH: its pieces end with the line break after them, and the
+        // CoNLL-U of the pieces reads back as the text
+        let text = "casa perro derecho gato\n".repeat(PARAGRAPH / 10);
+        let pieces = same_tokens("es", &text, false);
+        assert!(pieces.len() > 2);
+        let (last, cut) = pieces.split_last().unwrap();
+        assert!(
+            !last.cut
+                && cut
+                    .iter()
+                    .all(|piece| piece.cut && piece.document.text().ends_with('\n'))
+        );
+        let mut writer = crate::ConlluWriter::new();
+        let mut conllu = String::new();
+        for piece in &pieces {
+            if piece.continued {
+                writer.continue_paragraph();
+            }
+            if piece.cut {
+                writer.cut_last_sentence();
+            }
+            writer.write(
+                &piece.document,
+                0..piece.document.sentence_count(),
+                &mut conllu,
+            );
+        }
+        let read = crate::read_conllu(&conllu).unwrap();
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].text(), text.trim_end());
     }
 
     #[test]

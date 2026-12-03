@@ -11,16 +11,16 @@
 <rect x="60.7" y="124.0" width="34.7" height="30.0" rx="4" fill="#fff3e0" stroke="#e65100" stroke-width="1.5"/>
 <rect x="97.4" y="124.0" width="34.7" height="30.0" rx="4" fill="#fff3e0" stroke="#e65100" stroke-width="1.5"/>
 <rect x="134.1" y="124.0" width="20.4" height="30.0" rx="4" fill="#fff3e0" stroke="#e65100" stroke-width="1.5"/>
-<rect x="156.5" y="124.0" width="159.0" height="30.0" rx="4" fill="#fff3e0" stroke="#e65100" stroke-width="1.5"/>
-<text x="236.0" y="144.0" font-size="12" fill="#263238" text-anchor="middle">280 KiB</text>
-<rect x="317.5" y="124.0" width="144.8" height="30.0" rx="4" fill="#e65100" stroke="#e65100" stroke-width="1.5"/>
-<text x="389.9" y="144.0" font-size="12" fill="white" text-anchor="middle">256 KiB</text>
-<rect x="464.3" y="124.0" width="144.8" height="30.0" rx="4" fill="#e65100" stroke="#e65100" stroke-width="1.5"/>
-<text x="536.7" y="144.0" font-size="12" fill="white" text-anchor="middle">256 KiB</text>
-<rect x="611.0" y="124.0" width="144.8" height="30.0" rx="4" fill="#e65100" stroke="#e65100" stroke-width="1.5"/>
-<text x="683.4" y="144.0" font-size="12" fill="white" text-anchor="middle">256 KiB</text>
-<rect x="757.8" y="124.0" width="51.7" height="30.0" rx="4" fill="#e65100" stroke="#e65100" stroke-width="1.5"/>
-<text x="783.7" y="144.0" font-size="12" fill="white" text-anchor="middle">93 KiB</text>
+<rect x="156.5" y="124.0" width="144.7" height="30.0" rx="4" fill="#fff3e0" stroke="#e65100" stroke-width="1.5"/>
+<text x="228.8" y="144.0" font-size="12" fill="#263238" text-anchor="middle">255 KiB</text>
+<rect x="303.2" y="124.0" width="144.8" height="30.0" rx="4" fill="#e65100" stroke="#e65100" stroke-width="1.5"/>
+<text x="375.6" y="144.0" font-size="12" fill="white" text-anchor="middle">256 KiB</text>
+<rect x="450.0" y="124.0" width="144.8" height="30.0" rx="4" fill="#e65100" stroke="#e65100" stroke-width="1.5"/>
+<text x="522.4" y="144.0" font-size="12" fill="white" text-anchor="middle">256 KiB</text>
+<rect x="596.7" y="124.0" width="144.8" height="30.0" rx="4" fill="#e65100" stroke="#e65100" stroke-width="1.5"/>
+<text x="669.1" y="144.0" font-size="12" fill="white" text-anchor="middle">256 KiB</text>
+<rect x="743.5" y="124.0" width="66.0" height="30.0" rx="4" fill="#e65100" stroke="#e65100" stroke-width="1.5"/>
+<text x="776.5" y="144.0" font-size="12" fill="white" text-anchor="middle">118 KiB</text>
 <rect x="811.5" y="124.0" width="17.7" height="30.0" rx="4" fill="#fff3e0" stroke="#e65100" stroke-width="1.5"/>
 <rect x="831.2" y="124.0" width="34.7" height="30.0" rx="4" fill="#fff3e0" stroke="#e65100" stroke-width="1.5"/>
 <rect x="867.9" y="124.0" width="34.7" height="30.0" rx="4" fill="#fff3e0" stroke="#e65100" stroke-width="1.5"/>

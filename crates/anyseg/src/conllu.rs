@@ -550,10 +550,14 @@ impl Document {
         index: usize,
         id: Option<&str>,
         number: usize,
-        newdoc: bool,
-        continued: bool,
+        place: Place,
         out: &mut String,
     ) {
+        let Place {
+            newdoc,
+            continued,
+            cut,
+        } = place;
         let sentence = self.sentence(index);
         let verbatim = self.verbatim.as_deref();
         match verbatim {
@@ -610,7 +614,11 @@ impl Document {
             let layout = match verbatim {
                 Some(_) => None,
                 // A piece that goes on with a paragraph has no indent
-                None => self.layout(token, !(continued && token == sentence.tokens.start)),
+                None => self.layout_cut(
+                    token,
+                    !(continued && token == sentence.tokens.start),
+                    cut && token + 1 == self.tokens.len(),
+                ),
             };
             if words.len() > 1 {
                 flush(lines, out);
@@ -690,27 +698,38 @@ impl Document {
     /// MISC of the spaces around a token: after it inside its paragraph and, with `indent`, the indent of the
     /// paragraph it starts
     pub(crate) fn layout(&self, token: usize, indent: bool) -> Option<String> {
+        self.layout_cut(token, indent, false)
+    }
+
+    /// The same; `cut` - the sentence goes on in the next document, and the space after its last token is the text
+    /// after it
+    fn layout_cut(&self, token: usize, indent: bool, cut: bool) -> Option<String> {
         let sentence = self.token_sentence(token);
         let before = indent
             .then(|| self.spaces_before(token, sentence))
             .flatten();
-        let after = self.space_after(token, sentence);
+        let after = self.space_after(token, sentence, cut);
         match (after, before) {
             (Some(after), Some(before)) => Some(format!("{after}|{before}")),
             (after, before) => after.or(before),
         }
     }
 
-    /// `SpaceAfter=No` or `SpacesAfter` for the space after a token inside its paragraph
-    fn space_after(&self, token: usize, sentence: usize) -> Option<String> {
-        let next = self.tokens.get(token + 1)?;
-        if self.sentence_tokens[sentence + 1] == token + 1 {
+    /// `SpaceAfter=No` or `SpacesAfter` for the space after a token inside its paragraph, or after the last token of
+    /// the document when its sentence is `cut`
+    fn space_after(&self, token: usize, sentence: usize, cut: bool) -> Option<String> {
+        let end = match self.tokens.get(token + 1) {
+            Some(next) => next.start,
+            None if cut => self.text.len(),
+            None => return None,
+        };
+        if self.sentence_tokens[sentence + 1] == token + 1 && end < self.text.len() {
             let paragraph = self.sentence_paragraph(sentence);
             if self.paragraph_sentences[paragraph + 1] == sentence + 1 {
                 return None;
             }
         }
-        let gap = &self.text[self.tokens[token].end..next.start];
+        let gap = &self.text[self.tokens[token].end..end];
         if gap == " " {
             return None;
         }
@@ -768,6 +787,8 @@ pub struct ConlluWriter {
     newdoc: bool,
     /// The next sentence goes on with the paragraph of the last one
     continued: bool,
+    /// The last sentence of the next write goes on in the next document
+    cut: bool,
 }
 
 impl ConlluWriter {
@@ -778,6 +799,7 @@ impl ConlluWriter {
             sentences: 0,
             newdoc: true,
             continued: false,
+            cut: false,
         }
     }
 
@@ -809,20 +831,45 @@ impl ConlluWriter {
         self.continued = true;
     }
 
+    /// The last sentence of the next write is cut by the length of a piece and goes on in the next document: the space
+    /// after its last token is the text after it in its document, which the reader of the CoNLL-U puts back. See
+    /// [`Piece::cut`](crate::Piece::cut).
+    pub fn cut_last_sentence(&mut self) {
+        self.cut = true;
+    }
+
     /// Appends sentences of a document to `out`.
     ///
     /// # Panics
     ///
     /// If a sentence is out of the document.
     pub fn write(&mut self, doc: &Document, sentences: Range<usize>, out: &mut String) {
+        let last = sentences.end.checked_sub(1);
+        let cut = std::mem::take(&mut self.cut);
         for sentence in sentences {
             self.sentences += 1;
             let newdoc = std::mem::take(&mut self.newdoc);
             let continued = std::mem::take(&mut self.continued);
             let id = self.id.as_deref();
-            doc.write_sentence(sentence, id, self.sentences, newdoc, continued, out);
+            let place = Place {
+                newdoc,
+                continued,
+                cut: cut && Some(sentence) == last,
+            };
+            doc.write_sentence(sentence, id, self.sentences, place, out);
         }
     }
+}
+
+/// Where a sentence stands among the ones written before and after it
+#[derive(Clone, Copy)]
+struct Place {
+    /// It starts a document
+    newdoc: bool,
+    /// It goes on with the paragraph of the sentence before it
+    continued: bool,
+    /// It goes on in the next document
+    cut: bool,
 }
 
 impl Default for ConlluWriter {

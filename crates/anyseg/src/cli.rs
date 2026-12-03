@@ -587,14 +587,21 @@ impl Writer<'_> {
     /// The pieces cut so far
     fn write_pieces(&mut self) -> io::Result<()> {
         while let Some(cut) = self.cutter.pieces.pop_front() {
-            self.write_sentences(&cut.document, cut.sentences, cut.continued)?;
+            self.write_sentences(&cut.document, cut.sentences, cut.continued, cut.cut)?;
         }
         Ok(())
     }
 
     /// The first `count` sentences of a document in the format of the output, written sentence by sentence;
-    /// `continued` - its first paragraph goes on with the last one written
-    fn write_sentences(&mut self, doc: &Document, count: usize, continued: bool) -> io::Result<()> {
+    /// `continued` - its first paragraph goes on with the last one written, `cut` - its last sentence goes on in the
+    /// next piece
+    fn write_sentences(
+        &mut self,
+        doc: &Document,
+        count: usize,
+        continued: bool,
+        cut: bool,
+    ) -> io::Result<()> {
         self.out.clear();
         for paragraph in 0..doc.paragraph_count() {
             let sentences = doc.paragraph(paragraph).sentences;
@@ -622,9 +629,13 @@ impl Writer<'_> {
                         let text = doc.sentence(sentence).span.slice(doc.text());
                         let _ = writeln!(self.out, "{}", one_line(text));
                     }
-                    Format::Conllu => self
-                        .conllu
-                        .write(doc, sentence..sentence + 1, &mut self.out),
+                    Format::Conllu => {
+                        if cut && sentence + 1 == count {
+                            self.conllu.cut_last_sentence();
+                        }
+                        self.conllu
+                            .write(doc, sentence..sentence + 1, &mut self.out);
+                    }
                 }
                 self.output.write_all(self.out.as_bytes())?;
                 self.out.clear();
@@ -907,6 +918,11 @@ mod tests {
         let line = "мама мыла раму ".repeat(PARAGRAPH / 15);
         let (_, conllu, _) = command(&args, line.as_bytes());
         assert!(conllu.matches("# sent_id").count() > 1, "{conllu}");
+        // The line break after a cut sentence is in its CoNLL-U
+        let lines = "мама мыла раму\n".repeat(PARAGRAPH / 10);
+        let (_, conllu, _) = command(&args, lines.as_bytes());
+        let read = crate::read_conllu(&conllu).unwrap();
+        assert_eq!(read[0].text(), lines.trim_end());
         let separated = "Мама мыла раму.\u{2029}".repeat(PARAGRAPH / 10);
         let (_, conllu, _) = command(&args, separated.as_bytes());
         assert_eq!(conllu.matches("# newpar").count(), PARAGRAPH / 10);
