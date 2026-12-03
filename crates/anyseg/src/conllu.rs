@@ -806,7 +806,7 @@ pub struct ConlluWriter {
     newdoc: bool,
     /// The next sentence goes on with the paragraph of the last one
     continued: bool,
-    /// The last sentence of the next write goes on in the next document
+    /// The paragraph of the last sentence of the next write goes on in the next document
     cut: bool,
 }
 
@@ -850,10 +850,10 @@ impl ConlluWriter {
         self.continued = true;
     }
 
-    /// The last sentence of the next write is cut by the length of a piece and goes on in the next document: the space
-    /// after its last token is the text after it in its document, which the reader of the CoNLL-U puts back. See
-    /// [`Piece::cut`](crate::Piece::cut).
-    pub fn cut_last_sentence(&mut self) {
+    /// The paragraph of the last sentence of the next write is cut by the length of a piece and goes on in the next
+    /// document: the space after its last token, if no token of the document follows, is the text after it, which the
+    /// reader of the CoNLL-U puts back. See [`Piece::cut`](crate::Piece::cut).
+    pub fn cut_paragraph(&mut self) {
         self.cut = true;
     }
 
