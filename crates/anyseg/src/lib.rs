@@ -40,7 +40,7 @@ mod stream;
 mod tokens;
 mod words;
 
-use sentences::Split;
+use sentences::{Before, Split};
 use tokens::Exceptions;
 
 pub use conllu::{ConlluError, ConlluWriter, read_conllu};
@@ -261,7 +261,7 @@ impl Segmenter {
     /// other marks inside a word split; the lists of the segmenter add abbreviations and strings
     /// that are one token each.
     pub fn tokenize(&self, text: &str) -> Vec<Span> {
-        self.split(text, false).tokens
+        self.split(text, false, Before::default()).tokens
     }
 
     /// The sentences of a text in order, from the start of the first token to the end of the last.
@@ -275,7 +275,7 @@ impl Segmenter {
     /// final punctuation before a capital letter, except in verse and in text wrapped at the width
     /// of the page (a line of the paragraph goes on with a lowercase letter).
     pub fn sentenize(&self, text: &str) -> Vec<Span> {
-        let split = self.split(text, false);
+        let split = self.split(text, false, Before::default());
         let tokens = &split.tokens;
         (0..split.starts.len())
             .map(|index| {
@@ -332,7 +332,12 @@ impl Segmenter {
 
     /// The document of a text as [`segment`](Self::segment) gives it, without a copy of the text
     pub fn segment_string(&self, text: String) -> Document {
-        let split = self.split(&text, true);
+        self.segment_after(text, Before::default())
+    }
+
+    /// The same for a text that goes on with a paragraph of which the stream knows the lines before it
+    pub(crate) fn segment_after(&self, text: String, before: Before<'_>) -> Document {
+        let split = self.split(&text, true, before);
         let mut document = Document::segmented(
             text,
             split.tokens,
@@ -349,8 +354,8 @@ impl Segmenter {
 
     /// The document without the words of its tokens
     #[cfg(feature = "cli")]
-    pub(crate) fn segment_tokens(&self, text: String) -> Document {
-        let split = self.split(&text, true);
+    pub(crate) fn segment_tokens(&self, text: String, before: Before<'_>) -> Document {
+        let split = self.split(&text, true, before);
         Document::segmented(
             text,
             split.tokens,
@@ -360,8 +365,14 @@ impl Segmenter {
         )
     }
 
-    fn split(&self, text: &str, lines: bool) -> Split {
-        split_text(text, lang::tables(self.language), &self.exceptions, lines)
+    fn split(&self, text: &str, lines: bool, before: Before<'_>) -> Split {
+        split_text(
+            text,
+            lang::tables(self.language),
+            &self.exceptions,
+            lines,
+            before,
+        )
     }
 }
 
@@ -371,13 +382,20 @@ impl AsRef<Segmenter> for Segmenter {
     }
 }
 
-fn split_text(text: &str, tables: &lang::Tables, exceptions: &Exceptions, lines: bool) -> Split {
+fn split_text(
+    text: &str,
+    tables: &lang::Tables,
+    exceptions: &Exceptions,
+    lines: bool,
+    before: Before<'_>,
+) -> Split {
     let mut split = Split {
         tokens: Vec::with_capacity(text.len() / 8),
         lines: lines.then(Vec::new),
         ..Split::default()
     };
     let mut paragraph = Vec::new();
+    let mut before = Some(before);
     for paragraph_lines in layout::paragraphs(text) {
         let span = Span {
             start: paragraph_lines[0].start,
@@ -391,6 +409,7 @@ fn split_text(text: &str, tables: &lang::Tables, exceptions: &Exceptions, lines:
             &paragraph,
             tables,
             exceptions,
+            before.take().unwrap_or_default(),
             &mut split,
         );
     }

@@ -816,17 +816,29 @@ mod conventions {
     }
 
     fn tokens<'a>(tables: &Tables, text: &'a str) -> Vec<&'a str> {
-        crate::split_text(text, tables, &Exceptions::default(), false)
-            .tokens
-            .iter()
-            .map(|span| span.slice(text))
-            .collect()
+        crate::split_text(
+            text,
+            tables,
+            &Exceptions::default(),
+            false,
+            Default::default(),
+        )
+        .tokens
+        .iter()
+        .map(|span| span.slice(text))
+        .collect()
     }
 
     fn sentence_count(tables: &Tables, text: &str) -> usize {
-        crate::split_text(text, tables, &Exceptions::default(), false)
-            .starts
-            .len()
+        crate::split_text(
+            text,
+            tables,
+            &Exceptions::default(),
+            false,
+            Default::default(),
+        )
+        .starts
+        .len()
     }
 
     #[test]
