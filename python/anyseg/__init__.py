@@ -158,8 +158,8 @@ def read_conllu(text: str) -> list[Document]:
     Raises:
         ValueError: If a line is neither a comment, a blank line nor a token line of 10 columns,
             an ID or a head cannot be read, a head is past the words of its sentence, IDs are out of
-            order, a multiword token lacks some of
-            its words, a comment follows the token lines of a sentence, a sentence has no words,
+            order, a multiword token lacks some of its words, a comment follows the token lines of a
+            sentence, a sentence has no words,
             forms do not match the text of their sentence or the text holds characters that no
             token has, or the text does not end with a blank line
     """
