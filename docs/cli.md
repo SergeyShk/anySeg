@@ -31,7 +31,7 @@ Files are read one after another; without files and in place of `-` the standard
 
 The text is segmented paragraph by paragraph: a paragraph is written as soon as a blank line or the end of the input closes it, so the command can be kept open and fed text. The result is the same as for the whole text, except for a text without blank lines longer than 256 KiB, such as a file with a sentence per line or a single long line. It is segmented in pieces, so that the memory stays bounded:
 
-*   what depends on all the lines of a paragraph - verse and text wrapped at the width of the page - is decided by a piece;
+*   what depends on the lines around a line break - verse and text wrapped at the width of the page - is decided by the lines of a piece;
 *   the sentences and the paragraph go on across the pieces, except that a sentence longer than 256 KiB is cut, at a space or, if it has none, at a character, and the next piece reads as a new sentence, for the words of its first token too; in CoNLL-U the space after the cut stays with the last token before it;
 *   a number with a period and a bracket next to a cut may read differently, as a piece does not know what the text before it opened.
 

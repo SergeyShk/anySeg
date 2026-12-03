@@ -1,5 +1,8 @@
 //! Sentences: the boundaries inside a paragraph, from its tokens, its lines and the lists of a language
 
+use std::cell::OnceCell;
+use std::ops::Range;
+
 use crate::Span;
 use crate::document::{Line, LineBreak};
 use crate::lang::{DigitGroups, Tables};
@@ -19,6 +22,9 @@ const MIN_RHYMES: usize = 4;
 
 /// How far apart two rhyming lines may stand: AABB, ABAB and ABBA all fit
 const RHYME_WINDOW: usize = 3;
+/// The lines on each side of a line break whose text tells verse and text wrapped at the width of the page: a paragraph
+/// of up to twice as many lines is read whole, and a longer one around each break
+const LINE_WINDOW: usize = 128;
 
 /// A token of final marks: «.», «?!», «...», «…»
 fn is_final(piece: &str) -> bool {
@@ -278,6 +284,23 @@ fn is_number_line(line: &str, lookalikes: &[(char, char)]) -> bool {
         || is_roman(number, lookalikes)
 }
 
+/// The window of `size` of `count` lines, from `around` minus LINE_WINDOW but inside the lines
+fn window(count: usize, around: usize, size: usize) -> Range<usize> {
+    let start = around.saturating_sub(LINE_WINDOW).min(count - size);
+    start..start + size
+}
+
+/// The last word of a line and the letters of its end that rhyme, if the line ends with a word
+type Ending<'a> = Option<(&'a str, &'a str)>;
+
+/// Whether a line rhymes with a line close to it: the same letters of the end, another word
+fn has_rhyme(ends: &[Option<(&str, &str)>], index: usize) -> bool {
+    ends[index].is_some_and(|(word, letters)| {
+        (index.saturating_sub(RHYME_WINDOW)..ends.len().min(index + RHYME_WINDOW + 1))
+            .any(|other| ends[other].is_some_and(|(other, end)| end == letters && other != word))
+    })
+}
+
 /// A line that starts with a lowercase letter of a list label, not with the rest of a wrapped line: «б) Об обострении»
 fn starts_with_label(line: &str) -> bool {
     let mut chars = line.chars();
@@ -298,18 +321,29 @@ struct Splitter<'a> {
     tables: &'a Tables,
     /// The first token of every line
     line_tokens: Vec<usize>,
+    /// What the lines around each line break tell of the paragraph there, or the lines of the whole paragraph when it is
+    /// no longer than the window
+    breaks: Vec<Lines>,
+    whole: Option<Lines>,
+    /// The number of lines with a capital letter up to each line, and whether a token has one, for a paragraph no
+    /// longer than the window: without them around a sentence, a lowercase letter starts a sentence after a mark
+    capitals: OnceCell<Vec<usize>>,
+    capitals_whole: OnceCell<bool>,
+    /// The first token of the current sentence
+    sentence: usize,
+    /// The first token of the sentence before it
+    previous_sentence: Option<usize>,
+}
+
+/// What the lines around a line break tell of their paragraph
+#[derive(Clone, Copy, Default)]
+struct Lines {
     /// Lines end with a comma before a line with a capital letter, or rhyme
     verse: bool,
     /// Some line has lowercase letters, so a line without them is a heading
     cased: bool,
     /// Some line goes on with a lowercase letter, as in text wrapped at the width of a page
     typeset: bool,
-    /// Some token has a capital letter; in a paragraph without them a lowercase letter starts a sentence after a mark
-    capitals: bool,
-    /// The first token of the current sentence
-    sentence: usize,
-    /// The first token of the sentence before it
-    previous_sentence: Option<usize>,
 }
 
 /// A text split into tokens, sentences and paragraphs
@@ -343,12 +377,10 @@ pub(crate) fn split(
         tokens,
         tables,
         line_tokens: Vec::new(),
-        verse: false,
-        cased: false,
-        typeset: false,
-        capitals: tokens
-            .iter()
-            .any(|span| span.slice(text).contains(char::is_uppercase)),
+        breaks: Vec::new(),
+        whole: None,
+        capitals: OnceCell::new(),
+        capitals_whole: OnceCell::new(),
         sentence: 0,
         previous_sentence: None,
     };
@@ -449,48 +481,143 @@ impl Splitter<'_> {
             }
             self.line_tokens.push(token);
         }
-        for pair in self.lines.windows(2) {
-            let (before, after) = (pair[0].slice(self.text), pair[1].slice(self.text));
-            self.verse |= before.ends_with([',', ';']) && begins_upper(after, false);
-            self.typeset |= after.starts_with(char::is_lowercase) && !starts_with_label(after);
+        let count = self.lines.len();
+        if count < 2 {
+            return;
         }
-        if !self.verse && !self.typeset {
-            self.verse = self.rhymes();
+        let text = |line: usize| self.lines[line].slice(self.text);
+        let weak = &self.tables.conventions.weak_rhymes;
+        if count <= 2 * LINE_WINDOW + 1 {
+            // The window is the paragraph: one reading for all its line breaks
+            let (mut verse, mut typeset) = (false, false);
+            for line in 0..count - 1 {
+                let (before, after) = (text(line), text(line + 1));
+                verse |= before.ends_with([',', ';']) && begins_upper(after, false);
+                typeset |= after.starts_with(char::is_lowercase) && !starts_with_label(after);
+            }
+            if !verse && !typeset {
+                let ends: Vec<_> = (0..count).map(|line| ending(text(line), weak)).collect();
+                verse = self.rhymes(&ends, 0..count);
+            }
+            self.whole = Some(Lines {
+                verse,
+                cased: verse && (0..count).any(|line| text(line).contains(char::is_lowercase)),
+                typeset,
+            });
+            return;
         }
-        self.cased = self.verse
-            && self
-                .lines
-                .iter()
-                .any(|line| line.slice(self.text).contains(char::is_lowercase));
+        // Running counts of the pairs of lines that tell verse and wrapped text
+        let mut comma = vec![0];
+        let mut lower = vec![0];
+        for line in 0..count - 1 {
+            let (before, after) = (text(line), text(line + 1));
+            let verse = before.ends_with([',', ';']) && begins_upper(after, false);
+            let wrapped = after.starts_with(char::is_lowercase) && !starts_with_label(after);
+            comma.push(comma[line] + usize::from(verse));
+            lower.push(lower[line] + usize::from(wrapped));
+        }
+        // The endings of the lines, the running count of the lines that rhyme with a line close to them, which a window
+        // can only lessen, and the running count of the lines with lowercase letters, for verse only
+        let mut ends: Option<(Vec<Ending<'_>>, Vec<usize>)> = None;
+        let mut cased: Option<Vec<usize>> = None;
+        let mut breaks = Vec::with_capacity(count - 1);
+        let mut last: Option<(Range<usize>, Lines)> = None;
+        for line in 0..count - 1 {
+            let lines = window(count, line + 1, 2 * LINE_WINDOW);
+            if let Some((range, flags)) = &last
+                && *range == lines
+            {
+                breaks.push(*flags);
+                continue;
+            }
+            // The pairs of lines inside the window
+            let pairs = lines.start..lines.end - 1;
+            let mut verse = comma[pairs.end] > comma[pairs.start];
+            let typeset = lower[pairs.end] > lower[pairs.start];
+            if !verse && !typeset {
+                let (ends, rhymed) = ends.get_or_insert_with(|| {
+                    let ends: Vec<_> = (0..count).map(|line| ending(text(line), weak)).collect();
+                    let mut rhymed = vec![0];
+                    for line in 0..count {
+                        rhymed.push(rhymed[line] + usize::from(has_rhyme(&ends, line)));
+                    }
+                    (ends, rhymed)
+                });
+                // Fewer than half of the lines of the window rhyme in the paragraph: fewer do in the window
+                verse = (rhymed[lines.end] - rhymed[lines.start]) * 2 >= lines.len()
+                    && self.rhymes(&ends[lines.clone()], lines.clone());
+            }
+            let cased = verse && {
+                let cased = cased.get_or_insert_with(|| {
+                    let mut cased = vec![0];
+                    for line in 0..count {
+                        cased.push(
+                            cased[line] + usize::from(text(line).contains(char::is_lowercase)),
+                        );
+                    }
+                    cased
+                });
+                cased[lines.end] > cased[lines.start]
+            };
+            let flags = Lines {
+                verse,
+                cased,
+                typeset,
+            };
+            breaks.push(flags);
+            last = Some((lines, flags));
+        }
+        self.breaks = breaks;
+    }
+
+    /// What the lines around the line break after `line` tell of the paragraph
+    fn lines_at(&self, line: usize) -> Lines {
+        self.whole.unwrap_or_else(|| self.breaks[line])
+    }
+
+    /// Whether a line with a capital letter is in the window of lines around the token at `index`
+    fn capitals(&self, index: usize) -> bool {
+        let count = self.lines.len();
+        if count <= 2 * LINE_WINDOW + 1 {
+            return *self.capitals_whole.get_or_init(|| {
+                self.tokens
+                    .iter()
+                    .any(|span| span.slice(self.text).contains(char::is_uppercase))
+            });
+        }
+        let capitals = self.capitals.get_or_init(|| {
+            let mut capitals = vec![0];
+            for line in self.lines {
+                capitals.push(
+                    capitals[capitals.len() - 1]
+                        + usize::from(line.slice(self.text).contains(char::is_uppercase)),
+                );
+            }
+            capitals
+        });
+        let line = self
+            .line_tokens
+            .partition_point(|&start| start <= index)
+            .saturating_sub(1);
+        let lines = window(count, line, 2 * LINE_WINDOW + 1);
+        capitals[lines.end] > capitals[lines.start]
     }
 
     /// Whether the lines rhyme: at least half of them with a line close to them, at least four and with different
     /// endings, as a list of one grammatical form has one; or a stanza of four lines in a metre with a pair two lines
     /// apart, as a pair side by side can be a chance
-    fn rhymes(&self) -> bool {
-        let count = self.lines.len();
+    fn rhymes(&self, ends: &[Option<(&str, &str)>], lines: Range<usize>) -> bool {
+        let count = ends.len();
         if count < MIN_RHYMES {
             return false;
         }
-        let weak = &self.tables.conventions.weak_rhymes;
-        let ends: Vec<Option<(&str, &str)>> = self
-            .lines
-            .iter()
-            .map(|line| ending(line.slice(self.text), weak))
-            .collect();
         let rhymes: Vec<(usize, &str)> = (0..count)
-            .filter_map(|index| {
-                let (word, letters) = ends[index]?;
-                (index.saturating_sub(RHYME_WINDOW)..count.min(index + RHYME_WINDOW + 1))
-                    .any(|other| {
-                        ends[other].is_some_and(|(other, end)| end == letters && other != word)
-                    })
-                    .then_some((index, letters))
-            })
+            .filter(|&index| has_rhyme(ends, index))
+            .filter_map(|index| Some((index, ends[index]?.1)))
             .collect();
         rhymes.len() * 2 >= count
             && match rhymes.as_slice() {
-                [(first, _), (second, _)] => second - first == 2 && self.metre(),
+                [(first, _), (second, _)] => second - first == 2 && self.metre(lines),
                 [(_, letters), rest @ ..] => {
                     rest.len() + 1 >= MIN_RHYMES
                         && rest
@@ -503,16 +630,15 @@ impl Splitter<'_> {
 
     /// Whether all lines are within 30 % of the middle length and a mark closes the last one, which the lines of a
     /// post seldom have
-    fn metre(&self) -> bool {
-        if self
-            .lines
+    fn metre(&self, lines: Range<usize>) -> bool {
+        let lines = &self.lines[lines];
+        if lines
             .last()
             .is_some_and(|line| ends_open(line.slice(self.text)))
         {
             return false;
         }
-        let mut lengths: Vec<usize> = self
-            .lines
+        let mut lengths: Vec<usize> = lines
             .iter()
             .map(|line| line.slice(self.text).chars().count())
             .collect();
@@ -952,7 +1078,7 @@ impl Splitter<'_> {
                         && (self.sentence..position).any(|before| has_word(self.piece(before)))
                 })
         };
-        !self.capitals
+        !self.capitals(index)
             && !mark.contains('…')
             && !mark.contains("..")
             && self.piece(next).starts_with(char::is_lowercase)
@@ -1103,7 +1229,7 @@ impl Splitter<'_> {
         let start = number == self.sentence;
         // A paragraph without capitals goes on with a lowercase word: «план: 1. открыть файл. 2. сохранить»
         let opens = self.starts(number + 2, false)
-            || (!self.capitals
+            || (!self.capitals(number)
                 && self
                     .tokens
                     .get(number + 2)
@@ -1207,17 +1333,18 @@ impl Splitter<'_> {
             return true;
         }
         // A heading stands apart in verse too
-        let verse = self.verse && (!self.cased || before.contains(char::is_lowercase));
+        let flags = self.lines_at(line);
+        let verse = flags.verse && (!flags.cased || before.contains(char::is_lowercase));
         // A heading ends with no preposition, article or title of `line_continuations`: the line goes on
         let goes_on = last_lowercase_word(before)
             .is_some_and(|word| self.tables.line_continuations.contains(word));
         // In verse a line of one letter is a word, «Я», unless it is a Roman number, «V», «L»
-        let word = self.verse
+        let word = flags.verse
             && before.chars().nth(1).is_none()
             && before.starts_with(char::is_alphabetic)
             && !is_roman(before, lookalikes);
         !verse
-            && !self.typeset
+            && !flags.typeset
             && ends_open(before)
             && !goes_on
             && !word
@@ -1227,7 +1354,8 @@ impl Splitter<'_> {
     /// Whether a line break without a sentence boundary is a wrap at the width of the page: outside verse, the next
     /// line goes on with a lowercase letter, or some line of the paragraph does
     fn wraps(&self, line: usize) -> bool {
-        !self.verse && (self.typeset || self.line(line + 1).starts_with(char::is_lowercase))
+        let flags = self.lines_at(line);
+        !flags.verse && (flags.typeset || self.line(line + 1).starts_with(char::is_lowercase))
     }
 }
 
@@ -1845,6 +1973,32 @@ mod tests {
                 "Идём гулять в парк -\nБерите детей",
                 "Встречаемся у входа"
             ]
+        );
+    }
+
+    #[test]
+    fn flags_of_a_long_paragraph_by_its_lines_around_a_break() {
+        // Verse at the start of a paragraph of more lines than the window does not make its far end verse: there the
+        // lines are wrapped text
+        let verse =
+            "Мороз и солнце, день чудесный,\nЕще ты дремлешь, друг прелестный,\n".repeat(80);
+        let prose = "он жил во\nфлигеле дома и тянул\nсивуху каждый\nдень.\n".repeat(80);
+        let text = format!("{verse}{prose}");
+        let kinds: Vec<LineBreak> = Segmenter::new("ru")
+            .unwrap()
+            .segment(&text)
+            .lines()
+            .iter()
+            .filter_map(|line| line.break_before)
+            .collect();
+        assert_eq!(kinds[..10], [LineBreak::Author; 10]);
+        // Three of every four line breaks there are wraps; the fourth, after «день.», starts a sentence
+        let end = &kinds[kinds.len() - 40..];
+        assert_eq!(
+            end.iter()
+                .filter(|&&kind| kind == LineBreak::Typeset)
+                .count(),
+            30
         );
     }
 
