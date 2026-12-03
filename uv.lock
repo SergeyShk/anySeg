@@ -9,7 +9,7 @@ resolution-markers = [
 
 [[package]]
 name = "anyseg"
-version = "0.6.0.dev6"
+version = "0.6.0.dev7"
 source = { editable = "." }
 
 [package.dev-dependencies]
