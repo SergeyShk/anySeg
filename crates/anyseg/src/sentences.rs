@@ -1717,6 +1717,11 @@ mod tests {
             ]
         );
         assert_eq!(tokens("Вяч. Иванов"), ["Вяч.", "Иванов"]);
+        // A short form that is a name itself ends a sentence
+        assert_eq!(
+            sentences("— Спасибо, Ник. Я пойду."),
+            ["— Спасибо, Ник.", "Я пойду."]
+        );
         // A bracket closed right after the abbreviation no longer holds it
         assert_eq!(
             sentences("[Какое красивое лицо! (франц.)] Ах, как она хороша."),
