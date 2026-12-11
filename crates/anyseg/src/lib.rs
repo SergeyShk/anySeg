@@ -406,13 +406,14 @@ fn split_text(
             prefix: if first { around.prefix } else { "" },
             after: if after { around.after } else { &[] },
             long: around.long && (first || after),
+            open: if index == 0 { around.open } else { 0 },
         };
         let span = Span {
             start: paragraph_lines[0].start,
             end: paragraph_lines[paragraph_lines.len() - 1].end,
         };
         paragraph.clear();
-        tokens::tokenize(text, span, tables, exceptions, &mut paragraph);
+        tokens::tokenize(text, span, tables, exceptions, around.open, &mut paragraph);
         sentences::split(
             text,
             &paragraph_lines,

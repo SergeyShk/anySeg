@@ -33,7 +33,7 @@ The text is segmented paragraph by paragraph: a paragraph is written as soon as 
 
 *   verse, text wrapped at the width of the page and capitals are read from the lines around a line break across the pieces, except in a paragraph of few lines that are very long, which a piece reads by its own lines;
 *   the sentences and the paragraph go on across the pieces, except that a sentence longer than 256 KiB is cut, at a space or, if it has none, at a character, and the next piece reads as a new sentence, for the words of its first token too; in CoNLL-U the space after the cut stays with the last token before it;
-*   a number with a period next to a cut, and a bracket closed long after it was opened, may read differently, as a piece does not know what the text before it opened.
+*   a number with a period next to a cut may read differently, as a piece does not know the item of a list before it.
 
 Lines end with LF, CR or CRLF.
 

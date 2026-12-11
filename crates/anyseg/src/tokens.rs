@@ -174,12 +174,13 @@ struct Scanner<'a> {
     domain_chain: usize,
 }
 
-/// The tokens of a paragraph, appended to `out`
+/// The tokens of a paragraph, appended to `out`, after the tokens before it that left `open` round brackets open
 pub(crate) fn tokenize(
     text: &str,
     span: Span,
     tables: &Tables,
     exceptions: &Exceptions,
+    open: usize,
     out: &mut Vec<Span>,
 ) {
     let mut scanner = Scanner {
@@ -188,7 +189,7 @@ pub(crate) fn tokenize(
         tables,
         exceptions,
         out,
-        open: 0,
+        open,
         chain: (0, None),
         not_web: 0,
         domain_chain: 0,

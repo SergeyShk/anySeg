@@ -310,6 +310,8 @@ pub(crate) struct Around<'a> {
     pub(crate) after: &'a [&'a str],
     /// The paragraph has more than 2 * LINE_WINDOW + 1 lines, though fewer may be known
     pub(crate) long: bool,
+    /// The round brackets that the tokens of the paragraph before the text opened and did not close
+    pub(crate) open: usize,
 }
 
 /// The last word of a line and the letters of its end that rhyme, if the line ends with a word

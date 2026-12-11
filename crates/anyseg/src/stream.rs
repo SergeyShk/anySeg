@@ -105,6 +105,9 @@ pub(crate) struct Cutter {
     before: Vec<String>,
     prefix: String,
     paragraph_lines: usize,
+    /// The round brackets that the tokens of the paragraph in the pieces cut so far opened and did not close, which the
+    /// tokenizer of the text that goes on with it counts on
+    open: usize,
     /// The pieces cut and not yet taken
     pub(crate) pieces: VecDeque<Cut>,
 }
@@ -200,16 +203,17 @@ impl Cutter {
 
     /// The lines of the paragraph around the text: before it if the text goes on with it, and `after`
     fn around<'a>(&'a self, after: &'a [&'a str]) -> Around<'a> {
-        let (before, prefix): (&[String], &str) = if self.continued {
-            (&self.before, &self.prefix)
+        let (before, prefix, open): (&[String], &str, usize) = if self.continued {
+            (&self.before, &self.prefix, self.open)
         } else {
-            (&[], "")
+            (&[], "", 0)
         };
         Around {
             before,
             prefix,
             after,
             long: self.paragraph_lines > 2 * LINE_WINDOW + 1,
+            open,
         }
     }
 
@@ -218,12 +222,32 @@ impl Cutter {
         self.before.clear();
         self.prefix.clear();
         self.paragraph_lines = 0;
+        self.open = 0;
     }
 
     /// Adds the lines of the paragraph that a document takes up to `keep` to the lines before the text, and keeps the
-    /// start of the line where the next text begins
+    /// start of the line where the next text begins and the round brackets open there
     fn remember(&mut self, document: &Document, keep: usize) {
         let (text, lines) = (document.text(), document.lines());
+        // The tokenizer opens a bracket at a token «(» and closes one at a token «)»; the first paragraph of the document
+        // goes on with the brackets of the text before it
+        let tokens = document.tokens();
+        if let Some(paragraph) = (0..document.paragraph_count())
+            .rev()
+            .find(|&paragraph| tokens[document.paragraph(paragraph).tokens.start].start < keep)
+        {
+            if paragraph > 0 || !self.continued {
+                self.open = 0;
+            }
+            let end = tokens.partition_point(|token| token.start < keep);
+            for token in &tokens[document.paragraph(paragraph).tokens.start..end] {
+                match token.slice(text) {
+                    "(" => self.open += 1,
+                    ")" => self.open = self.open.saturating_sub(1),
+                    _ => {}
+                }
+            }
+        }
         // The lines that start before the next text: the last goes on in it unless a line break ends it before
         let count = lines.partition_point(|line| line.span.start < keep);
         let partial = count > 0 && {
@@ -737,6 +761,20 @@ mod tests {
             "ru",
             &format!("Мы шли домой\n{long}Конец\nСтоял зимой\nУшел вперед\n"),
         );
+    }
+
+    #[test]
+    fn brackets_opened_before_a_cut() {
+        // A bracket opened far before closes one bracket of a run after the cut, and the rest of the run is a smile, as in
+        // the whole text
+        let text = format!(
+            "Вот (скобка без пары.\n{}Режет правду)))) Лидер подал иск.\n",
+            "Мама мыла раму.\n".repeat(PARAGRAPH / 4)
+        );
+        assert!(same_as_whole("ru", &text).len() > 2);
+        // And a run of brackets past a line longer than PARAGRAPH
+        let long = format!("(Скобка {}", "слово ".repeat(PARAGRAPH / 3));
+        same_tokens("ru", &format!("{long}конец)))) Лидер подал иск.\n"), false);
     }
 
     #[test]
