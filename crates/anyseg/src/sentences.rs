@@ -952,7 +952,7 @@ impl Splitter<'_> {
                             || piece.chars().count() == 2)
                         && self.piece(last + 1).starts_with(is_alpha)
                         && self.opener(last + 1)
-                        && !self.in_brackets()))
+                        && !self.open_after(index, last)))
                 && !self.final_abbreviation_goes_on(index)
                 // A bracket after such an abbreviation explains it: «Gold Inc. (FCX)», «12 ene. (EFE)»
                 && (!self.tables.conventions.written_final_abbreviations
@@ -1242,6 +1242,15 @@ impl Splitter<'_> {
         self.open > 0
     }
 
+    /// Whether a round bracket of the sentence is still open after the closing brackets from `index` to `last`: «(см.
+    /// Как работать)», but «[Великолепно! (франц.)] Ах, как хорошо»
+    fn open_after(&self, index: usize, last: usize) -> bool {
+        self.open
+            > (index + 1..=last)
+                .filter(|&position| self.piece(position) == ")")
+                .count()
+    }
+
     /// Whether the first word from `next` is one that seldom follows an initial or an abbreviation: «El», «Когда»
     fn opener(&self, next: usize) -> bool {
         !self.tables.sentence_openers.is_empty()
@@ -1287,7 +1296,7 @@ impl Splitter<'_> {
                 // A letter glued to the next one is an initial: «А.И Солженицын», «Антикиллер Д.К»
                 && !self.attached(next)
                 && opener()
-                && !self.in_brackets()
+                && !self.open_after(index, next - 1)
                 // The first item of a series after a colon stays with its text: «EXPONEN: I. La empresa»
                 && !(self.tables.conventions.roman_items
                     && self.piece(index - 1) == ":"
@@ -1634,6 +1643,15 @@ mod tests {
         assert_eq!(
             sentences("Книгу написал А.И Солженицын."),
             ["Книгу написал А.И Солженицын."]
+        );
+        // A bracket closed right after the abbreviation no longer holds it
+        assert_eq!(
+            sentences("[Какое красивое лицо! (франц.)] Ах, как она хороша."),
+            ["[Какое красивое лицо! (франц.)]", "Ах, как она хороша."]
+        );
+        assert_eq!(
+            sentences("(Г-н Чернобай живет на о.) У меня тоже дом."),
+            ["(Г-н Чернобай живет на о.)", "У меня тоже дом."]
         );
         assert_eq!(
             tokens("в 1914 г. Затем, т.д.Потом и т. д.!"),
