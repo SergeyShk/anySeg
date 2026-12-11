@@ -32,7 +32,8 @@ pub struct Piece {
     /// The offset of the text of the document in the input, in bytes; a byte order mark at the start counts, though
     /// no document holds it
     pub start: usize,
-    /// The first paragraph of the document goes on with the last one of the piece before it
+    /// The first paragraph of the document goes on with the last one of the piece before it; its first line has no
+    /// [`break_before`](crate::Line::break_before), as the first line of a paragraph
     pub continued: bool,
     /// The last paragraph of the document goes on in the next piece, cut by the length of the piece between sentences or,
     /// in a sentence longer than 256 KiB, at a line break, a space or a character: the document ends with the space
