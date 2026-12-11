@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Read};
 
 use crate::layout::{self, is_separator};
-use crate::sentences::{Around, LINE_WINDOW, LOOKAHEAD};
+use crate::sentences::{Around, KnownLine, LINE_WINDOW, LOOKAHEAD};
 use crate::{Document, Segmenter};
 
 /// The size of the buffer of the input: complete paragraphs go out in pieces of about this size, and before a read
@@ -99,10 +99,10 @@ pub(crate) struct Cutter {
     ahead: Option<(usize, usize)>,
     /// The length of the text that the last cut kept
     kept: usize,
-    /// The lines of the paragraph that the pieces cut so far hold: up to 2 * LINE_WINDOW full ones, since a window
-    /// at the end of a paragraph reaches that far back, the start of the line where the text begins, and the number
-    /// of lines of the paragraph read
-    before: Vec<String>,
+    /// The lines of the paragraph that the pieces cut so far hold: up to 2 * LINE_WINDOW of them, since a window at the
+    /// end of a paragraph reaches that far back, the start of the line where the text begins, and the number of lines
+    /// of the paragraph read
+    before: Vec<KnownLine>,
     prefix: String,
     paragraph_lines: usize,
     /// The round brackets that the tokens of the paragraph in the pieces cut so far opened and did not close, which the
@@ -203,7 +203,7 @@ impl Cutter {
 
     /// The lines of the paragraph around the text: before it if the text goes on with it, and `after`
     fn around<'a>(&'a self, after: &'a [&'a str]) -> Around<'a> {
-        let (before, prefix, open): (&[String], &str, usize) = if self.continued {
+        let (before, prefix, open): (&[KnownLine], &str, usize) = if self.continued {
             (&self.before, &self.prefix, self.open)
         } else {
             (&[], "", 0)
@@ -277,7 +277,7 @@ impl Cutter {
                 piece.to_owned()
             };
             if taken {
-                self.before.push(line);
+                self.before.push(KnownLine::new(&line));
             } else {
                 prefix = line;
             }

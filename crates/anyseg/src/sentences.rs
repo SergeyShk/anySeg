@@ -299,11 +299,53 @@ fn window(count: usize, around: usize, size: usize) -> Range<usize> {
     start..start + size
 }
 
+/// The bytes at each end of a line before a piece that a stream keeps: the windows read the start and the end of a
+/// line, and of the rest only its length and its letters
+#[cfg(not(test))]
+const LINE_EDGE: usize = 256;
+#[cfg(test)]
+const LINE_EDGE: usize = 16;
+
+/// A line of a paragraph before a piece of it, as a stream keeps it
+#[derive(Clone, Debug, Default)]
+pub(crate) struct KnownLine {
+    /// The line, or its first and last LINE_EDGE bytes with a space between them
+    text: String,
+    /// Its length in characters, and whether it has lowercase and capital letters
+    chars: usize,
+    lowercase: bool,
+    capitals: bool,
+}
+
+impl KnownLine {
+    pub(crate) fn new(line: &str) -> Self {
+        let text = if line.len() <= 2 * LINE_EDGE + 1 {
+            line.to_owned()
+        } else {
+            let mut head = LINE_EDGE;
+            while !line.is_char_boundary(head) {
+                head -= 1;
+            }
+            let mut tail = line.len() - LINE_EDGE;
+            while !line.is_char_boundary(tail) {
+                tail += 1;
+            }
+            format!("{} {}", &line[..head], &line[tail..])
+        };
+        KnownLine {
+            text,
+            chars: line.chars().count(),
+            lowercase: line.contains(char::is_lowercase),
+            capitals: line.contains(char::is_uppercase),
+        }
+    }
+}
+
 /// The lines of a paragraph around a piece of it, as a stream that cut the paragraph knows them
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Around<'a> {
-    /// Up to 2 * LINE_WINDOW full lines before the line where the text begins, in order
-    pub(crate) before: &'a [String],
+    /// Up to 2 * LINE_WINDOW lines before the line where the text begins, in order
+    pub(crate) before: &'a [KnownLine],
     /// The start of the line where the text begins, which the pieces before it hold
     pub(crate) prefix: &'a str,
     /// The lines after the text, which ends at a line break: up to LINE_WINDOW of them
@@ -607,7 +649,7 @@ impl Splitter<'_> {
             }
             self.whole = Some(Lines {
                 verse,
-                cased: verse && (0..count).any(|line| text(line).contains(char::is_lowercase)),
+                cased: verse && (0..count).any(|line| self.lowercase(line)),
                 typeset,
             });
             return;
@@ -652,9 +694,7 @@ impl Splitter<'_> {
                 let cased = cased.get_or_insert_with(|| {
                     let mut cased = vec![0];
                     for line in 0..count {
-                        cased.push(
-                            cased[line] + usize::from(text(line).contains(char::is_lowercase)),
-                        );
+                        cased.push(cased[line] + usize::from(self.lowercase(line)));
                     }
                     cased
                 });
@@ -672,17 +712,41 @@ impl Splitter<'_> {
     }
 
     /// The text of a line of the paragraph, counting the lines around the text: whole, though the text begins inside
-    /// it
+    /// it, and only its ends for a long line before the text
     fn line_text(&self, line: usize) -> &str {
         let known = self.around.before.len();
         match line.checked_sub(known) {
-            None => &self.around.before[line],
+            None => &self.around.before[line].text,
             Some(0) if !self.first.is_empty() => &self.first,
             Some(own) => match self.lines.get(own) {
                 Some(span) => span.slice(self.text),
                 None => self.around.after[own - self.lines.len()],
             },
         }
+    }
+
+    /// Whether a line of the paragraph, counting the lines around the text, has lowercase letters
+    fn lowercase(&self, line: usize) -> bool {
+        self.around.before.get(line).map_or_else(
+            || self.line_text(line).contains(char::is_lowercase),
+            |known| known.lowercase,
+        )
+    }
+
+    /// Whether it has capital letters
+    fn has_capitals(&self, line: usize) -> bool {
+        self.around.before.get(line).map_or_else(
+            || self.line_text(line).contains(char::is_uppercase),
+            |known| known.capitals,
+        )
+    }
+
+    /// Its length in characters
+    fn length(&self, line: usize) -> usize {
+        self.around
+            .before
+            .get(line)
+            .map_or_else(|| self.line_text(line).chars().count(), |known| known.chars)
     }
 
     /// What the lines around the line break after `line` tell of the paragraph
@@ -702,16 +766,14 @@ impl Splitter<'_> {
         let known = self.around.before.len();
         let count = known + self.lines.len() + self.around.after.len();
         if !self.long() {
-            return *self.capitals_whole.get_or_init(|| {
-                (0..count).any(|line| self.line_text(line).contains(char::is_uppercase))
-            });
+            return *self
+                .capitals_whole
+                .get_or_init(|| (0..count).any(|line| self.has_capitals(line)));
         }
         let capitals = self.capitals.get_or_init(|| {
             let mut capitals = vec![0];
             for line in 0..count {
-                capitals.push(
-                    capitals[line] + usize::from(self.line_text(line).contains(char::is_uppercase)),
-                );
+                capitals.push(capitals[line] + usize::from(self.has_capitals(line)));
             }
             capitals
         });
@@ -791,9 +853,7 @@ impl Splitter<'_> {
         if ends_open(self.line_text(lines.end - 1)) {
             return false;
         }
-        let mut lengths: Vec<usize> = lines
-            .map(|line| self.line_text(line).chars().count())
-            .collect();
+        let mut lengths: Vec<usize> = lines.map(|line| self.length(line)).collect();
         lengths.sort_unstable();
         let middle = lengths[lengths.len() / 2];
         lengths[0] * 10 >= middle * 7 && lengths[lengths.len() - 1] * 10 <= middle * 13
@@ -1517,7 +1577,7 @@ impl Splitter<'_> {
 
 #[cfg(all(test, feature = "ru"))]
 mod tests {
-    use super::Around;
+    use super::{Around, KnownLine, LINE_EDGE};
     use crate::{LineBreak, Segmenter};
 
     fn sentences(text: &str) -> Vec<&str> {
@@ -2373,6 +2433,36 @@ mod tests {
                 sentences(&whole)[1..]
             );
         }
+    }
+
+    #[test]
+    fn a_piece_knows_the_letters_of_long_lines_before_it() {
+        // A piece keeps the ends of a long line before it, and of the rest only its length and its letters: a capital
+        // letter in the middle of the line keeps a lowercase word after a period from starting a sentence
+        let segmenter = Segmenter::new("ru").unwrap();
+        let before = "кот спит у окна, и Москва за окном тоже спит, и кот спит.";
+        assert!(before.len() > 2 * LINE_EDGE + 1);
+        let text = "кот спит. ёж идёт.\n";
+        let whole = format!("{before}\n{text}");
+        let start = before.len() + 1;
+        let piece = segmenter.segment_around(
+            text.to_owned(),
+            Around {
+                before: &[KnownLine::new(before)],
+                ..Around::default()
+            },
+        );
+        assert_eq!(
+            (0..piece.sentence_count())
+                .map(|index| piece.sentence(index).span.slice(text))
+                .collect::<Vec<_>>(),
+            segmenter
+                .sentenize(&whole)
+                .iter()
+                .filter(|span| span.end > start)
+                .map(|span| whole[span.start.max(start)..span.end].trim_end())
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
