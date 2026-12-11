@@ -1284,6 +1284,8 @@ impl Splitter<'_> {
             || (!initials
                 && index > self.sentence
                 && letter.is_uppercase()
+                // A letter glued to the next one is an initial: «А.И Солженицын», «Антикиллер Д.К»
+                && !self.attached(next)
                 && opener()
                 && !self.in_brackets()
                 // The first item of a series after a colon stays with its text: «EXPONEN: I. La empresa»
@@ -1627,6 +1629,11 @@ mod tests {
         assert_eq!(
             sentences("Это витамин В. Он полезен."),
             ["Это витамин В.", "Он полезен."]
+        );
+        // A letter glued to the next one is an initial
+        assert_eq!(
+            sentences("Книгу написал А.И Солженицын."),
+            ["Книгу написал А.И Солженицын."]
         );
         assert_eq!(
             tokens("в 1914 г. Затем, т.д.Потом и т. д.!"),
