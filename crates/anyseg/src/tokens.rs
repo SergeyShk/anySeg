@@ -174,12 +174,13 @@ struct Scanner<'a> {
     domain_chain: usize,
 }
 
-/// The tokens of a paragraph, appended to `out`
+/// The tokens of a paragraph, appended to `out`, after the tokens before it that left `open` round brackets open
 pub(crate) fn tokenize(
     text: &str,
     span: Span,
     tables: &Tables,
     exceptions: &Exceptions,
+    open: usize,
     out: &mut Vec<Span>,
 ) {
     let mut scanner = Scanner {
@@ -188,7 +189,7 @@ pub(crate) fn tokenize(
         tables,
         exceptions,
         out,
-        open: 0,
+        open,
         chain: (0, None),
         not_web: 0,
         domain_chain: 0,
@@ -1178,12 +1179,10 @@ impl Scanner<'_> {
             return true;
         }
         // A particle after a hyphen is a word of its own: «Извольте-с. Потом»
-        if !word.contains(char::is_uppercase)
+        if let Some(before) = self.text[..start].strip_suffix('-')
+            && before.chars().next_back().is_some_and(is_alpha)
+            && !word.contains(char::is_uppercase)
             && self.tables.particles.contains(&word_key)
-            && self.text[..start]
-                .strip_suffix('-')
-                .and_then(|before| before.chars().next_back())
-                .is_some_and(is_alpha)
         {
             return false;
         }

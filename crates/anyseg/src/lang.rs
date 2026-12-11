@@ -724,6 +724,7 @@ pub(crate) fn tables(language: Language) -> &'static Tables {
                     linkers: include_str!("../data/ru/hyphen_linkers.txt"),
                     final_abbreviations: include_str!("../data/ru/final_abbreviations.txt"),
                     sentence_openers: include_str!("../data/ru/sentence_openers.txt"),
+                    written_abbreviations: include_str!("../data/ru/written_abbreviations.txt"),
                     dotted_names: include_str!("../data/ru/dotted_names.txt"),
                     homoglyphs: include_str!("../data/ru/homoglyphs.txt"),
                     web_suffixes: include_str!("../data/ru/web_suffixes.txt"),

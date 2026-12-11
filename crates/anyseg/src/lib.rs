@@ -299,14 +299,15 @@ impl Segmenter {
         self.segment_string(text.to_owned())
     }
 
-    /// The documents of a text read from a reader in UTF-8, in pieces, without reading it whole: complete
-    /// paragraphs in pieces of about 64 KiB, or of what a read gives if less comes at a time, and a paragraph without
-    /// blank lines longer than 256 KiB in pieces of whole sentences. The pieces have the sentences and words of the
-    /// whole text, except next to the cuts of a paragraph that long, as the command `anyseg` says; so that the memory
-    /// does not grow with the text, a sentence or a word longer than 256 KiB is cut, and a run of separators that long at the
-    /// start of a line is left out of its piece, whose tokens after it stand closer by its length. A piece knows its
-    /// offset in the input and whether it goes on with the paragraph of the piece before it. [`Stream::new`] makes a
-    /// stream that owns its segmenter.
+    /// The documents of a text read from a reader in UTF-8, in pieces, without reading it whole: complete paragraphs in
+    /// pieces of about 64 KiB, or of what a read gives if less comes at a time, and a paragraph without blank lines
+    /// longer than 256 KiB in pieces of whole sentences. The pieces have the sentences and words of the whole text,
+    /// except next to the cuts of a paragraph that long, as
+    /// [the command `anyseg`](https://sergeyshk.github.io/anySeg/cli/) says; so that the memory does not grow with the
+    /// text, a sentence or a word longer than 256 KiB is cut, and a run of separators that long at the start of a line
+    /// is left out of its piece, whose tokens after it stand closer by its length. A piece knows its offset in the
+    /// input and whether it goes on with the paragraph of the piece before it. [`Stream::new`] makes a stream that owns
+    /// its segmenter.
     ///
     /// # Errors
     ///
@@ -406,13 +407,14 @@ fn split_text(
             prefix: if first { around.prefix } else { "" },
             after: if after { around.after } else { &[] },
             long: around.long && (first || after),
+            open: if index == 0 { around.open } else { 0 },
         };
         let span = Span {
             start: paragraph_lines[0].start,
             end: paragraph_lines[paragraph_lines.len() - 1].end,
         };
         paragraph.clear();
-        tokens::tokenize(text, span, tables, exceptions, &mut paragraph);
+        tokens::tokenize(text, span, tables, exceptions, around.open, &mut paragraph);
         sentences::split(
             text,
             &paragraph_lines,

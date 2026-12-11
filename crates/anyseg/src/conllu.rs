@@ -36,6 +36,8 @@ impl Error for ConlluError {}
 struct Word<'a> {
     line: &'a str,
     head: Option<u32>,
+    /// The number of its line
+    number: usize,
 }
 
 impl<'a> Word<'a> {
@@ -211,7 +213,7 @@ fn parse<'a>(
                 .ok_or_else(|| error(format!("cannot read the head {head:?}")))?,
         ),
     };
-    sentence.words.push(Word { line, head });
+    sentence.words.push(Word { line, head, number });
     match *multiword {
         Some((_, last)) => {
             if let Some(token) = sentence.tokens.last_mut() {
@@ -428,7 +430,7 @@ fn document(sentences: &[Block<'_>]) -> Result<Document, ConlluError> {
                     && head as usize > sentence.words.len()
                 {
                     return Err(ConlluError {
-                        line: token.line,
+                        line: word.number,
                         message: format!(
                             "the head is {head}, but the sentence has {} words",
                             sentence.words.len()
@@ -846,9 +848,10 @@ impl ConlluWriter {
     }
 
     /// The next sentence goes on with the paragraph of the last one written, of a text cut in pieces: it gets no
-    /// `# newpar`, even if it starts a paragraph of its document.
+    /// `# newpar`, even if it starts a paragraph of its document, and no `# newdoc`, even from a new writer.
     pub fn continue_paragraph(&mut self) {
         self.continued = true;
+        self.newdoc = false;
     }
 
     /// The paragraph of the last sentence of the next write is cut by the length of a piece and goes on in the next
@@ -1021,6 +1024,16 @@ mod tests {
             read(second).unwrap_err().to_string(),
             "line 7: the head is 3, but the sentence has 2 words"
         );
+        // The line of the word, not of its multiword token
+        let multiword = format!(
+            "1-2\tx\t_\t_\t_\t_\t_\t_\t_\t_\n{}{}",
+            line("1", "0"),
+            line("2", "3")
+        );
+        assert_eq!(
+            read(multiword).unwrap_err().to_string(),
+            "line 4: the head is 3, but the sentence has 2 words"
+        );
         for empty in ["0.1", "1.1", "1.2"] {
             assert!(read(line("1", "0") + &line(empty, "_")).is_ok(), "{empty}");
         }
@@ -1141,6 +1154,12 @@ mod tests {
                 "# sent_id = ё-4",
             ]
         );
+        // A piece that goes on with a paragraph starts no document, written by a writer of its own as well
+        let mut out = String::new();
+        let mut writer = ConlluWriter::new();
+        writer.continue_paragraph();
+        writer.write(&piece, 0..1, &mut out);
+        assert!(out.starts_with("# sent_id = 1\n"));
         for id in ["", "a b"] {
             assert_eq!(
                 ConlluWriter::with_id(id).unwrap_err(),

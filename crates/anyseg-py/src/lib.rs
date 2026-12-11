@@ -576,14 +576,16 @@ impl Segmenter {
     ///     The file is read as the documents are asked for, without reading it whole: complete
     ///     paragraphs come in pieces of about 64 KiB, and a paragraph without blank lines longer
     ///     than 256 KiB in pieces of whole sentences. The documents have the sentences and words of
-    ///     the whole text, except next to the cuts of a paragraph that long, as the command anyseg
-    ///     says; so that the memory does not grow with the text, a sentence or a word longer than 256 KiB
-    ///     is cut, and a run of whitespace that long at the start of a line is left out. The
-    ///     iterator tells where the last document starts in the text of the file and whether it
-    ///     goes on with the paragraph of the document before it. A file in binary mode is read as
-    ///     UTF-8, and gives a complete paragraph as soon as it comes, from a pipe as well; in text
-    ///     mode a read waits for 64 KiB or the end. The documents are segmented without the GIL;
-    ///     the iterator is not thread-safe: a call while another runs raises ValueError
+    ///     the whole text, except next to the cuts of a paragraph that long, as the page of the
+    ///     command anyseg says (https://sergeyshk.github.io/anySeg/cli/); so that the memory does
+    ///     not grow with the text, a sentence or a word longer than 256 KiB is cut, and a run of
+    ///     whitespace that long at the start of a line is left out. The iterator tells where the
+    ///     last document starts in the text of the file, whether it goes on with the paragraph of
+    ///     the document before it and whether its paragraph goes on in the next one. A file in
+    ///     binary mode is read as UTF-8, and gives a complete paragraph as soon as it comes, from a
+    ///     pipe as well; in text mode a read waits for 64 KiB or the end. The documents are
+    ///     segmented without the GIL; the iterator is not thread-safe: a call while another runs
+    ///     raises ValueError
     ///
     /// Arguments:
     ///     file (SupportsRead[str] | SupportsRead[bytes]): File open for reading, in text or
@@ -634,6 +636,7 @@ impl Segmenter {
                 pieces: Some(anyseg::Stream::new(self.inner.clone(), reader)),
                 start: 0,
                 continued: false,
+                cut: false,
             }),
         };
         Bound::new(py, stream)
@@ -713,9 +716,13 @@ impl std::io::Read for FileReader {
 /// Iterator over the documents of the pieces of a file, made by `Segmenter.stream`
 ///
 /// Description:
-///     start and continued tell about the last document given: where its text starts in the text
-///     of the file, in characters, and whether its first paragraph goes on with the last one of the
-///     document before it, a paragraph without blank lines longer than 256 KiB
+///     start, continued and cut tell about the last document given: where its text starts in the
+///     text of the file, in characters, whether its first paragraph goes on with the last one of
+///     the document before it, a paragraph without blank lines longer than 256 KiB, and whether
+///     its last paragraph goes on in the next document. The first line of a document that goes on
+///     with a paragraph has no break_before, as the first line of a paragraph; the text of a
+///     document cut in a paragraph ends with the whitespace after the cut. Written by to_conllu with
+///     continued and cut, the documents are CoNLL-U that reads back as the whole text
 #[pyclass(frozen, module = "anyseg")]
 struct Stream {
     file: Py<PyAny>,
@@ -728,6 +735,7 @@ struct Streaming {
     pieces: Option<anyseg::Stream<anyseg::Segmenter, FileReader>>,
     start: usize,
     continued: bool,
+    cut: bool,
 }
 
 #[pymethods]
@@ -750,6 +758,7 @@ impl Stream {
                     (
                         piece.char_start,
                         piece.continued,
+                        piece.cut,
                         Parts::new(piece.document),
                     )
                 })
@@ -760,8 +769,8 @@ impl Stream {
                 state.pieces = None;
                 Ok(None)
             }
-            Some(Ok((start, continued, parts))) => {
-                (state.start, state.continued) = (start, continued);
+            Some(Ok((start, continued, cut, parts))) => {
+                (state.start, state.continued, state.cut) = (start, continued, cut);
                 drop(state);
                 let text = PyString::new(py, parts.inner.text());
                 untracked(py, Document::new(parts, &text)?).map(Some)
@@ -791,6 +800,12 @@ impl Stream {
     #[getter]
     fn continued(&self) -> bool {
         self.state().is_some_and(|state| state.continued)
+    }
+
+    /// The last paragraph of the last document goes on in the next one, cut by the length of a piece
+    #[getter]
+    fn cut(&self) -> bool {
+        self.state().is_some_and(|state| state.cut)
     }
 
     fn __reduce__(slf: &Bound<'_, Self>) -> PyResult<()> {
@@ -1776,23 +1791,44 @@ impl Document {
     ///     doc_id (str | None): ID of the document: newdoc gets it and sent_id becomes ID-N (the ID
     ///         in NFC), so that sentences of several documents in one file have distinct IDs; a
     ///         document read from CoNLL-U keeps its comments
+    ///     continued (bool): The first sentence goes on with the paragraph of the sentence written
+    ///         before it, in the document of a stream before this one, as Stream.continued tells:
+    ///         it gets neither newdoc nor newpar, and its first token no indent
+    ///     cut (bool): The last paragraph goes on in the next document of a stream, as Stream.cut
+    ///         tells: the whitespace that ends the text goes to MISC of the last token, so that the
+    ///         CoNLL-U reads back with it
     ///
     /// Returns:
     ///     str: Sentences in CoNLL-U, each followed by a blank line
     ///
     /// Raises:
     ///     ValueError: If the ID is empty or holds whitespace
-    #[pyo3(signature = (*, doc_id=None))]
-    fn to_conllu(&self, py: Python<'_>, doc_id: Option<&str>) -> PyResult<String> {
+    #[pyo3(signature = (*, doc_id=None, continued=false, cut=false))]
+    fn to_conllu(
+        &self,
+        py: Python<'_>,
+        doc_id: Option<&str>,
+        continued: bool,
+        cut: bool,
+    ) -> PyResult<String> {
         let long = length(self.text.bind(py)) > DETACH;
         detached(py, long, || {
             let inner = self.read();
-            match doc_id {
-                None => Ok(inner.to_conllu()),
-                Some(id) => inner.to_conllu_with_id(id),
+            let mut writer = match doc_id {
+                None => anyseg::ConlluWriter::new(),
+                Some(id) => anyseg::ConlluWriter::with_id(id)?,
+            };
+            if continued {
+                writer.continue_paragraph();
             }
+            if cut {
+                writer.cut_paragraph();
+            }
+            let mut out = String::new();
+            writer.write(&inner, 0..inner.sentence_count(), &mut out);
+            Ok(out)
         })
-        .map_err(|error| PyValueError::new_err(error.to_string()))
+        .map_err(|error: anyseg::DocumentError| PyValueError::new_err(error.to_string()))
     }
 
     fn __reduce__<'py>(

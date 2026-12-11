@@ -1,0 +1,13 @@
+# Abbreviations as they are written, whatever comes after them: common short forms of first names with a capital letter,
+# «Вл. Соловьев», «Вс. Иванов», «Дм. Дм. Минаев». Forms that are names or words themselves, as «Влад», «Алекс», «Ник»,
+# «Петр» and «Вас», are not here: they end sentences.
+Ал
+Вл
+Вс
+Вяч
+Дм
+Евг
+Ив
+Конст
+Мих
+Серг

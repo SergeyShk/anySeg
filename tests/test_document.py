@@ -328,6 +328,18 @@ def test_document_id(doc):
     assert read.to_conllu(doc_id="x") == read.to_conllu()
 
 
+def test_conllu_of_a_piece_of_a_paragraph():
+    doc = segment("   Ёж идёт.\n   ", lang="ru")
+    written = doc.to_conllu(doc_id="d1", continued=True, cut=True)
+    assert written.startswith("# sent_id = d1-1\n")
+    assert [line.split("\t")[9] for line in written.splitlines() if line[:1].isdigit()] == [
+        "_",
+        "SpaceAfter=No",
+        "SpacesAfter=\\n\\s\\s\\s",
+    ]
+    assert doc.to_conllu(continued=False, cut=False) == doc.to_conllu()
+
+
 def test_conllu_in_nfc():
     text = "Мои\u0306 е\u0308ж"
     doc = segment(text, lang="ru")
@@ -422,6 +434,10 @@ def test_conllu_forms_and_empty_fields():
         (conllu([("2", "a", *["_"] * 8)]), "line 1: expected word 1, got '2'"),
         (conllu(["# text = a", ("1", "b", *["_"] * 8)]), "line 2: the form 'b' does not match"),
         (conllu([("1-2", "ab", *["_"] * 8)]), "line 2: a sentence without words"),
+        (
+            conllu([("1-2", "ab", *["_"] * 8), ("1", "a", *["_"] * 8), ("2", "b", *"____3___")]),
+            "line 3: the head is 3, but the sentence has 2 words",
+        ),
         ("1\ta\t_\t_\t_\t_\t_\t_\t_\t_\n", "line 1: the text does not end with a blank line"),
     ],
 )

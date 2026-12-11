@@ -299,21 +299,111 @@ fn window(count: usize, around: usize, size: usize) -> Range<usize> {
     start..start + size
 }
 
+/// The bytes at each end of a line before a piece that a stream keeps: the windows read the start and the end of a
+/// line, and of the rest only its length and its letters
+#[cfg(not(test))]
+const LINE_EDGE: usize = 256;
+#[cfg(test)]
+const LINE_EDGE: usize = 16;
+
+/// A line of a paragraph before a piece of it, as a stream keeps it
+#[derive(Clone, Debug, Default)]
+pub(crate) struct KnownLine {
+    /// The line, or its first and last LINE_EDGE bytes with a space between them
+    text: String,
+    /// Its length in characters, and whether it has lowercase and capital letters
+    chars: usize,
+    lowercase: bool,
+    capitals: bool,
+}
+
+impl KnownLine {
+    pub(crate) fn new(line: &str) -> Self {
+        let text = if line.len() <= 2 * LINE_EDGE + 1 {
+            line.to_owned()
+        } else {
+            let mut head = LINE_EDGE;
+            while !line.is_char_boundary(head) {
+                head -= 1;
+            }
+            let mut tail = line.len() - LINE_EDGE;
+            while !line.is_char_boundary(tail) {
+                tail += 1;
+            }
+            format!("{} {}", &line[..head], &line[tail..])
+        };
+        KnownLine {
+            text,
+            chars: line.chars().count(),
+            lowercase: line.contains(char::is_lowercase),
+            capitals: line.contains(char::is_uppercase),
+        }
+    }
+}
+
 /// The lines of a paragraph around a piece of it, as a stream that cut the paragraph knows them
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Around<'a> {
-    /// Up to 2 * LINE_WINDOW full lines before the line where the text begins, in order
-    pub(crate) before: &'a [String],
+    /// Up to 2 * LINE_WINDOW lines before the line where the text begins, in order
+    pub(crate) before: &'a [KnownLine],
     /// The start of the line where the text begins, which the pieces before it hold
     pub(crate) prefix: &'a str,
     /// The lines after the text, which ends at a line break: up to LINE_WINDOW of them
     pub(crate) after: &'a [&'a str],
     /// The paragraph has more than 2 * LINE_WINDOW + 1 lines, though fewer may be known
     pub(crate) long: bool,
+    /// The round brackets that the tokens of the paragraph before the text opened and did not close
+    pub(crate) open: usize,
 }
 
 /// The last word of a line and the letters of its end that rhyme, if the line ends with a word
 type Ending<'a> = Option<(&'a str, &'a str)>;
+
+/// The endings of the lines of a long paragraph and running counts over them, so that a window reads its rhymes from
+/// its edges: the lines that rhyme with a line close to them, the first such line from each line on, and the rhyming
+/// lines whose last two letters differ from those of the rhyming line before them
+struct Rhymed<'a> {
+    ends: Vec<Ending<'a>>,
+    rhymed: Vec<usize>,
+    next: Vec<usize>,
+    changes: Vec<usize>,
+}
+
+impl<'a> Rhymed<'a> {
+    fn new(ends: Vec<Ending<'a>>) -> Self {
+        let count = ends.len();
+        let (mut rhymed, mut changes) = (vec![0], vec![0]);
+        let mut previous: Option<&str> = None;
+        for line in 0..count {
+            let rhymes = has_rhyme(&ends, line);
+            rhymed.push(rhymed[line] + usize::from(rhymes));
+            let letters = ends[line]
+                .filter(|_| rhymes)
+                .map(|(_, letters)| last_two(letters));
+            changes.push(
+                changes[line]
+                    + usize::from(letters.is_some() && previous.is_some() && letters != previous),
+            );
+            if letters.is_some() {
+                previous = letters;
+            }
+        }
+        let mut next = vec![count; count + 1];
+        for line in (0..count).rev() {
+            next[line] = if rhymed[line + 1] > rhymed[line] {
+                line
+            } else {
+                next[line + 1]
+            };
+        }
+        Rhymed {
+            ends,
+            rhymed,
+            next,
+            changes,
+        }
+    }
+}
 
 /// Whether a line rhymes with a line close to it: the same letters of the end, another word
 fn has_rhyme(ends: &[Option<(&str, &str)>], index: usize) -> bool {
@@ -323,10 +413,24 @@ fn has_rhyme(ends: &[Option<(&str, &str)>], index: usize) -> bool {
     })
 }
 
+/// A line goes on with a lowercase letter after the line before it, as text wrapped at the width of a page does, not
+/// after the number of a note
+fn wraps_into(before: &str, after: &str) -> bool {
+    after.starts_with(char::is_lowercase) && !starts_with_label(after) && !is_note_number(before)
+}
+
 /// A line that starts with a lowercase letter of a list label, not with the rest of a wrapped line: «б) Об обострении»
 fn starts_with_label(line: &str) -> bool {
     let mut chars = line.chars();
     matches!((chars.next(), chars.next()), (Some(letter), Some(')')) if letter.is_lowercase())
+}
+
+/// The number of a note alone on its line, which a translation in lowercase follows without the text being wrapped:
+/// «1¶первый любовник (франц.)»
+fn is_note_number(line: &str) -> bool {
+    let number = line.trim();
+    (1..=MAX_ITEM_DIGITS).contains(&number.len())
+        && number.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// A line that does not end with punctuation: a heading, a line of a post
@@ -361,6 +465,8 @@ struct Splitter<'a> {
     previous_sentence: Option<usize>,
     /// Round brackets of the current sentence opened before the token read and not closed
     open: usize,
+    /// The first token with a word of the current sentence, among the tokens read
+    first_word: Option<usize>,
 }
 
 /// What the lines around a line break tell of their paragraph
@@ -415,6 +521,7 @@ pub(crate) fn split(
         sentence: 0,
         previous_sentence: None,
         open: 0,
+        first_word: None,
     };
     // The first line whole, without the separators before it, as in the whole text
     let prefix = around.prefix.trim_start_matches(is_separator);
@@ -443,14 +550,17 @@ pub(crate) fn split(
             boundary = splitter.line_boundary(next_line - 1);
         }
         for position in index..=last {
-            words = words || has_word(splitter.piece(position));
             let span = tokens[position];
-            match tokens[position].slice(text) {
+            let piece = span.slice(text);
+            if !words && has_word(piece) {
+                words = true;
+                splitter.first_word = Some(position);
+            }
+            match piece {
                 "(" => splitter.open += 1,
                 ")" => splitter.open = splitter.open.saturating_sub(1),
                 _ => {}
             }
-            let piece = splitter.piece(position);
             let ends = position == last && (boundary || last + 1 == tokens.len());
             if ends
                 && tables.conventions.final_period_token
@@ -486,6 +596,7 @@ pub(crate) fn split(
             splitter.previous_sentence = Some(splitter.sentence);
             splitter.sentence = last + 1;
             splitter.open = 0;
+            splitter.first_word = None;
         }
         index = last + 1;
     }
@@ -530,7 +641,7 @@ impl Splitter<'_> {
             for line in 0..count - 1 {
                 let (before, after) = (text(line), text(line + 1));
                 verse |= before.ends_with([',', ';']) && begins_upper(after, false);
-                typeset |= after.starts_with(char::is_lowercase) && !starts_with_label(after);
+                typeset |= wraps_into(before, after);
             }
             if !verse && !typeset {
                 let ends: Vec<_> = (0..count).map(|line| ending(text(line), weak)).collect();
@@ -538,7 +649,7 @@ impl Splitter<'_> {
             }
             self.whole = Some(Lines {
                 verse,
-                cased: verse && (0..count).any(|line| text(line).contains(char::is_lowercase)),
+                cased: verse && (0..count).any(|line| self.lowercase(line)),
                 typeset,
             });
             return;
@@ -549,13 +660,13 @@ impl Splitter<'_> {
         for line in 0..count - 1 {
             let (before, after) = (text(line), text(line + 1));
             let verse = before.ends_with([',', ';']) && begins_upper(after, false);
-            let wrapped = after.starts_with(char::is_lowercase) && !starts_with_label(after);
+            let wrapped = wraps_into(before, after);
             comma.push(comma[line] + usize::from(verse));
             lower.push(lower[line] + usize::from(wrapped));
         }
-        // The endings of the lines, the running count of the lines that rhyme with a line close to them, which a window
-        // can only lessen, and the running count of the lines with lowercase letters, for verse only
-        let mut ends: Option<(Vec<Ending<'_>>, Vec<usize>)> = None;
+        // The endings of the lines with their running counts, and the running count of the lines with lowercase letters,
+        // for verse only
+        let mut ends: Option<Rhymed<'_>> = None;
         let mut cased: Option<Vec<usize>> = None;
         let mut breaks = Vec::with_capacity(own - 1);
         let mut last: Option<(Range<usize>, Lines)> = None;
@@ -572,25 +683,18 @@ impl Splitter<'_> {
             let mut verse = comma[pairs.end] > comma[pairs.start];
             let typeset = lower[pairs.end] > lower[pairs.start];
             if !verse && !typeset {
-                let (ends, rhymed) = ends.get_or_insert_with(|| {
-                    let ends: Vec<_> = (0..count).map(|line| ending(text(line), weak)).collect();
-                    let mut rhymed = vec![0];
-                    for line in 0..count {
-                        rhymed.push(rhymed[line] + usize::from(has_rhyme(&ends, line)));
-                    }
-                    (ends, rhymed)
+                let rhymed = ends.get_or_insert_with(|| {
+                    Rhymed::new((0..count).map(|line| ending(text(line), weak)).collect())
                 });
                 // Fewer than half of the lines of the window rhyme in the paragraph: fewer do in the window
-                verse = (rhymed[lines.end] - rhymed[lines.start]) * 2 >= lines.len()
-                    && self.rhymes(&ends[lines.clone()], lines.clone());
+                verse = (rhymed.rhymed[lines.end] - rhymed.rhymed[lines.start]) * 2 >= lines.len()
+                    && self.window_rhymes(rhymed, lines.clone());
             }
             let cased = verse && {
                 let cased = cased.get_or_insert_with(|| {
                     let mut cased = vec![0];
                     for line in 0..count {
-                        cased.push(
-                            cased[line] + usize::from(text(line).contains(char::is_lowercase)),
-                        );
+                        cased.push(cased[line] + usize::from(self.lowercase(line)));
                     }
                     cased
                 });
@@ -608,17 +712,41 @@ impl Splitter<'_> {
     }
 
     /// The text of a line of the paragraph, counting the lines around the text: whole, though the text begins inside
-    /// it
+    /// it, and only its ends for a long line before the text
     fn line_text(&self, line: usize) -> &str {
         let known = self.around.before.len();
         match line.checked_sub(known) {
-            None => &self.around.before[line],
+            None => &self.around.before[line].text,
             Some(0) if !self.first.is_empty() => &self.first,
             Some(own) => match self.lines.get(own) {
                 Some(span) => span.slice(self.text),
                 None => self.around.after[own - self.lines.len()],
             },
         }
+    }
+
+    /// Whether a line of the paragraph, counting the lines around the text, has lowercase letters
+    fn lowercase(&self, line: usize) -> bool {
+        self.around.before.get(line).map_or_else(
+            || self.line_text(line).contains(char::is_lowercase),
+            |known| known.lowercase,
+        )
+    }
+
+    /// Whether it has capital letters
+    fn has_capitals(&self, line: usize) -> bool {
+        self.around.before.get(line).map_or_else(
+            || self.line_text(line).contains(char::is_uppercase),
+            |known| known.capitals,
+        )
+    }
+
+    /// Its length in characters
+    fn length(&self, line: usize) -> usize {
+        self.around
+            .before
+            .get(line)
+            .map_or_else(|| self.line_text(line).chars().count(), |known| known.chars)
     }
 
     /// What the lines around the line break after `line` tell of the paragraph
@@ -638,16 +766,14 @@ impl Splitter<'_> {
         let known = self.around.before.len();
         let count = known + self.lines.len() + self.around.after.len();
         if !self.long() {
-            return *self.capitals_whole.get_or_init(|| {
-                (0..count).any(|line| self.line_text(line).contains(char::is_uppercase))
-            });
+            return *self
+                .capitals_whole
+                .get_or_init(|| (0..count).any(|line| self.has_capitals(line)));
         }
         let capitals = self.capitals.get_or_init(|| {
             let mut capitals = vec![0];
             for line in 0..count {
-                capitals.push(
-                    capitals[line] + usize::from(self.line_text(line).contains(char::is_uppercase)),
-                );
+                capitals.push(capitals[line] + usize::from(self.has_capitals(line)));
             }
             capitals
         });
@@ -684,15 +810,50 @@ impl Splitter<'_> {
             }
     }
 
+    /// [`rhymes`](Self::rhymes) of a window of a long paragraph: a line rhymes in the window as in the paragraph, except
+    /// next to the edges of the window, where a line close to it may be outside
+    fn window_rhymes(&self, rhymed: &Rhymed<'_>, lines: Range<usize>) -> bool {
+        let (start, end) = (lines.start, lines.end);
+        if end - start < 2 * RHYME_WINDOW + MIN_RHYMES {
+            return self.rhymes(&rhymed.ends[lines.clone()], lines);
+        }
+        let window = &rhymed.ends[start..end];
+        let inner = start + RHYME_WINDOW..end - RHYME_WINDOW;
+        let edges: Vec<&str> = (start..inner.start)
+            .chain(inner.end..end)
+            .filter(|&line| has_rhyme(window, line - start))
+            .filter_map(|line| Some(last_two(rhymed.ends[line]?.1)))
+            .collect();
+        // At least half of the lines, so more than MIN_RHYMES: the endings must differ
+        let count = rhymed.rhymed[inner.end] - rhymed.rhymed[inner.start] + edges.len();
+        if count * 2 < end - start {
+            return false;
+        }
+        let first = rhymed.next[inner.start];
+        let mut seen = None;
+        if first < inner.end {
+            if rhymed.changes[inner.end] > rhymed.changes[first + 1] {
+                return true;
+            }
+            seen = rhymed.ends[first].map(|(_, letters)| last_two(letters));
+        }
+        for letters in edges {
+            match seen {
+                Some(other) if other != letters => return true,
+                Some(_) => {}
+                None => seen = Some(letters),
+            }
+        }
+        false
+    }
+
     /// Whether all lines are within 30 % of the middle length and a mark closes the last one, which the lines of a
     /// post seldom have
     fn metre(&self, lines: Range<usize>) -> bool {
         if ends_open(self.line_text(lines.end - 1)) {
             return false;
         }
-        let mut lengths: Vec<usize> = lines
-            .map(|line| self.line_text(line).chars().count())
-            .collect();
+        let mut lengths: Vec<usize> = lines.map(|line| self.length(line)).collect();
         lengths.sort_unstable();
         let middle = lengths[lengths.len() / 2];
         lengths[0] * 10 >= middle * 7 && lengths[lengths.len() - 1] * 10 <= middle * 13
@@ -853,7 +1014,7 @@ impl Splitter<'_> {
                             || piece.chars().count() == 2)
                         && self.piece(last + 1).starts_with(is_alpha)
                         && self.opener(last + 1)
-                        && !self.in_brackets()))
+                        && !self.open_after(index, last)))
                 && !self.final_abbreviation_goes_on(index)
                 // A bracket after such an abbreviation explains it: «Gold Inc. (FCX)», «12 ene. (EFE)»
                 && (!self.tables.conventions.written_final_abbreviations
@@ -1126,7 +1287,7 @@ impl Splitter<'_> {
                 .take_while(|&position| !is_final(self.piece(position)))
                 .any(|position| {
                     self.is_inverted(self.piece(position))
-                        && (self.sentence..position).any(|before| has_word(self.piece(before)))
+                        && self.first_word.is_some_and(|word| word < position)
                 })
         };
         !self.capitals(index)
@@ -1141,6 +1302,15 @@ impl Splitter<'_> {
     /// Whether a round bracket opened in the current sentence before the token read is still open
     fn in_brackets(&self) -> bool {
         self.open > 0
+    }
+
+    /// Whether a round bracket of the sentence is still open after the closing brackets from `index` to `last`: «(см.
+    /// Как работать)», but «[Великолепно! (франц.)] Ах, как хорошо»
+    fn open_after(&self, index: usize, last: usize) -> bool {
+        self.open
+            > (index + 1..=last)
+                .filter(|&position| self.piece(position) == ")")
+                .count()
     }
 
     /// Whether the first word from `next` is one that seldom follows an initial or an abbreviation: «El», «Когда»
@@ -1185,8 +1355,10 @@ impl Splitter<'_> {
             || (!initials
                 && index > self.sentence
                 && letter.is_uppercase()
+                // A letter glued to the next one is an initial: «А.И Солженицын», «Антикиллер Д.К»
+                && !self.attached(next)
                 && opener()
-                && !self.in_brackets()
+                && !self.open_after(index, next - 1)
                 // The first item of a series after a colon stays with its text: «EXPONEN: I. La empresa»
                 && !(self.tables.conventions.roman_items
                     && self.piece(index - 1) == ":"
@@ -1405,7 +1577,7 @@ impl Splitter<'_> {
 
 #[cfg(all(test, feature = "ru"))]
 mod tests {
-    use super::Around;
+    use super::{Around, KnownLine, LINE_EDGE};
     use crate::{LineBreak, Segmenter};
 
     fn sentences(text: &str) -> Vec<&str> {
@@ -1528,6 +1700,36 @@ mod tests {
         assert_eq!(
             sentences("Это витамин В. Он полезен."),
             ["Это витамин В.", "Он полезен."]
+        );
+        // A letter glued to the next one is an initial
+        assert_eq!(
+            sentences("Книгу написал А.И Солженицын."),
+            ["Книгу написал А.И Солженицын."]
+        );
+        // A common short form of a first name keeps its period and goes on with the name
+        assert_eq!(
+            sentences(
+                "Прочтите отрывок из книги Вл. Гиляровского. Его читали все (Дм. Дм. Минаев)."
+            ),
+            [
+                "Прочтите отрывок из книги Вл. Гиляровского.",
+                "Его читали все (Дм. Дм. Минаев)."
+            ]
+        );
+        assert_eq!(tokens("Вяч. Иванов"), ["Вяч.", "Иванов"]);
+        // A short form that is a name itself ends a sentence
+        assert_eq!(
+            sentences("— Спасибо, Ник. Я пойду."),
+            ["— Спасибо, Ник.", "Я пойду."]
+        );
+        // A bracket closed right after the abbreviation no longer holds it
+        assert_eq!(
+            sentences("[Какое красивое лицо! (франц.)] Ах, как она хороша."),
+            ["[Какое красивое лицо! (франц.)]", "Ах, как она хороша."]
+        );
+        assert_eq!(
+            sentences("(Г-н Чернобай живет на о.) У меня тоже дом."),
+            ["(Г-н Чернобай живет на о.)", "У меня тоже дом."]
         );
         assert_eq!(
             tokens("в 1914 г. Затем, т.д.Потом и т. д.!"),
@@ -1850,13 +2052,26 @@ mod tests {
             sentences("будить и беспокоить\nIII\nморе уходит вспять"),
             ["будить и беспокоить", "III\nморе уходит вспять"]
         );
-        // A final mark in brackets ends a line before a number too: footnotes
+        // A final mark in brackets ends a line before a number too: footnotes; a translation in lowercase after the
+        // number of its note does not make the paragraph wrapped
         assert_eq!(
             sentences("Скупой рыцарь (англ).\n2\nАминь! (лат.)\n3\nв сторону (лат.)."),
             [
                 "Скупой рыцарь (англ).",
-                "2\nАминь! (лат.)",
+                "2",
+                "Аминь! (лат.)",
                 "3\nв сторону (лат.)."
+            ]
+        );
+        assert_eq!(
+            sentences(
+                "Антон Чехов\nБУМАЖНИК\nТри актера шли по дороге.\n1\nпервый любовник (франц.)"
+            ),
+            [
+                "Антон Чехов",
+                "БУМАЖНИК",
+                "Три актера шли по дороге.",
+                "1\nпервый любовник (франц.)"
             ]
         );
         // In verse a line of one letter is a word, not a heading; in a chat it is a message
@@ -1912,6 +2127,16 @@ mod tests {
                 "IN NO EVENT SHALL THE\nAUTHORS BE LIABLE, WHETHER IN AN ACTION OF CONTRACT,\nTORT OR OTHERWISE."
             ]
         );
+    }
+
+    #[test]
+    fn rhymes_in_windows_of_a_long_paragraph() {
+        // Verse: the line breaks before capital letters do not end sentences
+        let verse = "Звезда горит\nИ ночь молчит\nТуман плывет\nИ сон идет\n".repeat(80);
+        assert_eq!(sentences(&verse).len(), 1);
+        // Rhymes of one ending: a list, not verse
+        let list = "Мы шли домой\nСтоял зимой\nУшел вперед\nНаш хоровод\n".repeat(80);
+        assert_eq!(sentences(&list).len(), 320);
     }
 
     #[test]
@@ -2223,6 +2448,36 @@ mod tests {
                 sentences(&whole)[1..]
             );
         }
+    }
+
+    #[test]
+    fn a_piece_knows_the_letters_of_long_lines_before_it() {
+        // A piece keeps the ends of a long line before it, and of the rest only its length and its letters: a capital
+        // letter in the middle of the line keeps a lowercase word after a period from starting a sentence
+        let segmenter = Segmenter::new("ru").unwrap();
+        let before = "кот спит у окна, и Москва за окном тоже спит, и кот спит.";
+        assert!(before.len() > 2 * LINE_EDGE + 1);
+        let text = "кот спит. ёж идёт.\n";
+        let whole = format!("{before}\n{text}");
+        let start = before.len() + 1;
+        let piece = segmenter.segment_around(
+            text.to_owned(),
+            Around {
+                before: &[KnownLine::new(before)],
+                ..Around::default()
+            },
+        );
+        assert_eq!(
+            (0..piece.sentence_count())
+                .map(|index| piece.sentence(index).span.slice(text))
+                .collect::<Vec<_>>(),
+            segmenter
+                .sentenize(&whole)
+                .iter()
+                .filter(|span| span.end > start)
+                .map(|span| whole[span.start.max(start)..span.end].trim_end())
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
