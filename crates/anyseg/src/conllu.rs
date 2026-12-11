@@ -846,9 +846,10 @@ impl ConlluWriter {
     }
 
     /// The next sentence goes on with the paragraph of the last one written, of a text cut in pieces: it gets no
-    /// `# newpar`, even if it starts a paragraph of its document.
+    /// `# newpar`, even if it starts a paragraph of its document, and no `# newdoc`, even from a new writer.
     pub fn continue_paragraph(&mut self) {
         self.continued = true;
+        self.newdoc = false;
     }
 
     /// The paragraph of the last sentence of the next write is cut by the length of a piece and goes on in the next
@@ -1141,6 +1142,12 @@ mod tests {
                 "# sent_id = ё-4",
             ]
         );
+        // A piece that goes on with a paragraph starts no document, written by a writer of its own as well
+        let mut out = String::new();
+        let mut writer = ConlluWriter::new();
+        writer.continue_paragraph();
+        writer.write(&piece, 0..1, &mut out);
+        assert!(out.starts_with("# sent_id = 1\n"));
         for id in ["", "a b"] {
             assert_eq!(
                 ConlluWriter::with_id(id).unwrap_err(),

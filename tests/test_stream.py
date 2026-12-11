@@ -6,7 +6,7 @@ import weakref
 
 import pytest
 
-from anyseg import Segmenter, Stream
+from anyseg import Segmenter, Stream, read_conllu
 
 PARAGRAPHS = "Кот спит. Ёж идёт.\n\nУтро «настало», 😀 и всё.\n\n" * 2000
 
@@ -66,6 +66,27 @@ def test_long_paragraph():
     assert continued[0] is False and all(continued[1:])
 
 
+@pytest.mark.parametrize("line", ["Мама мыла раму. Папа читал.\n", "   Кот спит\n"])
+def test_conllu_of_the_documents_is_the_whole_text(line):
+    # Cut between sentences, and in a sentence longer than a piece, at a line break before an indent
+    segmenter = Segmenter("ru")
+    text = "Утро.\n\n" + line * 20000 + "\nВечер.\n"
+    stream = segmenter.stream(io.StringIO(text))
+    conllu, cut, continued = "", [], []
+    for document in stream:
+        conllu += document.to_conllu(continued=stream.continued, cut=stream.cut)
+        cut.append(stream.cut)
+        continued.append(stream.continued)
+        # The text of a document cut in a paragraph ends with the whitespace after the cut
+        assert document.text == text[stream.start : stream.start + len(document.text)]
+        assert document.text[-1].isspace() or not stream.cut
+        if stream.continued:
+            assert document.lines[0].break_before is None
+    assert any(cut) and cut == [*continued[1:], False]
+    (expected,) = read_conllu(segmenter.segment(text).to_conllu())
+    assert "\n\n".join(doc.text for doc in read_conllu(conllu)) == expected.text
+
+
 def test_stream_gives_what_has_come():
     class Pipe(io.BufferedIOBase):
         """Gives with read1 what has come, as a pipe does; read would wait for the whole size"""
@@ -118,7 +139,7 @@ def test_lone_surrogate():
 def test_empty_file():
     stream = Segmenter("ru").stream(io.StringIO(""))
     assert list(stream) == []
-    assert (stream.start, stream.continued) == (0, False)
+    assert (stream.start, stream.continued, stream.cut) == (0, False, False)
     assert list(Segmenter("ru").stream(io.StringIO(" \n\n "))) == []
 
 

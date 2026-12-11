@@ -328,6 +328,18 @@ def test_document_id(doc):
     assert read.to_conllu(doc_id="x") == read.to_conllu()
 
 
+def test_conllu_of_a_piece_of_a_paragraph():
+    doc = segment("   Ёж идёт.\n   ", lang="ru")
+    written = doc.to_conllu(doc_id="d1", continued=True, cut=True)
+    assert written.startswith("# sent_id = d1-1\n")
+    assert [line.split("\t")[9] for line in written.splitlines() if line[:1].isdigit()] == [
+        "_",
+        "SpaceAfter=No",
+        "SpacesAfter=\\n\\s\\s\\s",
+    ]
+    assert doc.to_conllu(continued=False, cut=False) == doc.to_conllu()
+
+
 def test_conllu_in_nfc():
     text = "Мои\u0306 е\u0308ж"
     doc = segment(text, lang="ru")

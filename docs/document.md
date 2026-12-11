@@ -320,7 +320,7 @@ Exceptions:
 { .metric-meta }
 
 ``` {.python .signature}
-to_conllu(*, doc_id=None)
+to_conllu(*, doc_id=None, continued=False, cut=False)
 ```
 
 The document in CoNLL-U, every sentence followed by a blank line. A document read from CoNLL-U is written as it was read, with the columns set since. Otherwise every sentence gets the comments `sent_id` and `text`, the first one `newdoc` and every paragraph `newpar`, and the space after a token inside a paragraph goes to MISC: `SpaceAfter=No` when there is none and `SpacesAfter` when it is not one space; the indent of the first line of a paragraph goes to `SpacesBefore` of its first token. A multiword token has its line before the lines of its words, with the range of their IDs. Forms, the comment `text` and the values are in Unicode NFC, as CoNLL-U requires, and a lone surrogate is U+FFFD; the document keeps its text.
@@ -328,6 +328,8 @@ The document in CoNLL-U, every sentence followed by a blank line. A document rea
 | Parameter | Type | Default | Description |
 | :-------- | :--- | :------ | :---------- |
 | `doc_id` | `str` | `None` | ID of the document: `newdoc` gets it and `sent_id` becomes `ID-N`, so that the sentences of several documents in one file have distinct IDs; a document read from CoNLL-U keeps its own comments and ignores it |
+| `continued` | `bool` | `False` | The first sentence goes on with the paragraph of the sentence written before it, in the [document of a stream](segmenter.md#stream) before this one, as `Stream.continued` tells: it gets neither `newdoc` nor `newpar`, and its first token no indent |
+| `cut` | `bool` | `False` | The last paragraph goes on in the next document of a stream, as `Stream.cut` tells: the whitespace that ends the text goes to MISC of the last token, so that the CoNLL-U reads back with it |
 
 Exceptions:
 
