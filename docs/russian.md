@@ -25,7 +25,7 @@ A word keeps its stress marks and soft hyphens, and a word with an apostrophe is
 
 ### Abbreviations and initials { #abbreviations }
 
-A common abbreviation keeps its period: «г.», «т.», «е.», «тыс.», «руб.», «им.», «окт.»; so does a single letter - an initial «А.» or a lowercase letter of an abbreviation, except the word «я» and the particle after a hyphen: «знаю-с.» gives «знаю», «-», «с», «.». At the end of a sentence, the period of an abbreviation is a token of its own: «т. д.» at the end gives «т.», «д», «.». More abbreviations can be [added to the segmenter](segmenter.md#lists).
+A common abbreviation keeps its period: «г.», «т.», «е.», «тыс.», «руб.», «им.», «окт.», and a common short form of a first name with a capital letter: «Вл.», «Дм.», «Мих.»; so does a single letter - an initial «А.» or a lowercase letter of an abbreviation, except the word «я» and the particle after a hyphen: «знаю-с.» gives «знаю», «-», «с», «.». At the end of a sentence, the period of an abbreviation is a token of its own: «т. д.» at the end gives «т.», «д», «.». More abbreviations can be [added to the segmenter](segmenter.md#lists).
 
 === "Code"
 
@@ -142,7 +142,7 @@ A paragraph always starts a sentence. Inside it, a sentence ends at final marks 
 
 ### Abbreviations { #sentence-abbreviations }
 
-An abbreviation ends a sentence before a capital letter when the language lists it as one that usually stands at the end - «т. д.», «т. п.», «др.», «и пр.», «проч.», «н. э.», «тел.» - or when it follows a number: «в 1914 г.», «15 000 р.», «60 км/ч.». Other abbreviations and initials do not end a sentence: «г. Москва», «А. С. Пушкин». A single letter that is not an initial does: a Latin letter before a Russian word, as a variable or a name - «через x. Тогда», «Петра I. У него» - and a capital letter after a quantity, as a unit: «5 А. Напряжение», but not after a year, a date or a time: «в 12:00 В. Путин». Before a word that no name starts with - a pronoun, a conjunction, a preposition, a particle - a sentence ends after a single capital letter, «витамин В. Он», and after a lowercase abbreviation: «отвечал им. Когда же», where «им» is a pronoun, but «школа им. Пушкина». In brackets neither ends a sentence, nor does the abbreviation before quotes, as a title follows: «(см. Как работать)», «(Энгельс Ф. Об искусстве)», «с. г. "О законе"».
+An abbreviation ends a sentence before a capital letter when the language lists it as one that usually stands at the end - «т. д.», «т. п.», «др.», «и пр.», «проч.», «н. э.», «тел.» - or when it follows a number: «в 1914 г.», «15 000 р.», «60 км/ч.». Other abbreviations and initials do not end a sentence: «г. Москва», «А. С. Пушкин», «Вл. Соловьев». A single letter that is not an initial does: a Latin letter before a Russian word, as a variable or a name - «через x. Тогда», «Петра I. У него» - and a capital letter after a quantity, as a unit: «5 А. Напряжение», but not after a year, a date or a time: «в 12:00 В. Путин». Before a word that no name starts with - a pronoun, a conjunction, a preposition, a particle - a sentence ends after a single capital letter, «витамин В. Он», and after a lowercase abbreviation: «отвечал им. Когда же», where «им» is a pronoun, but «школа им. Пушкина». In brackets neither ends a sentence, nor does the abbreviation before quotes, as a title follows: «(см. Как работать)», «(Энгельс Ф. Об искусстве)», «с. г. "О законе"».
 
 === "Code"
 

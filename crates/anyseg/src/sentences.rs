@@ -1644,6 +1644,17 @@ mod tests {
             sentences("Книгу написал А.И Солженицын."),
             ["Книгу написал А.И Солженицын."]
         );
+        // A common short form of a first name keeps its period and goes on with the name
+        assert_eq!(
+            sentences(
+                "Прочтите отрывок из книги Вл. Гиляровского. Его читали все (Дм. Дм. Минаев)."
+            ),
+            [
+                "Прочтите отрывок из книги Вл. Гиляровского.",
+                "Его читали все (Дм. Дм. Минаев)."
+            ]
+        );
+        assert_eq!(tokens("Вяч. Иванов"), ["Вяч.", "Иванов"]);
         // A bracket closed right after the abbreviation no longer holds it
         assert_eq!(
             sentences("[Какое красивое лицо! (франц.)] Ах, как она хороша."),
