@@ -369,10 +369,24 @@ fn has_rhyme(ends: &[Option<(&str, &str)>], index: usize) -> bool {
     })
 }
 
+/// A line goes on with a lowercase letter after the line before it, as text wrapped at the width of a page does, not
+/// after the number of a note
+fn wraps_into(before: &str, after: &str) -> bool {
+    after.starts_with(char::is_lowercase) && !starts_with_label(after) && !is_note_number(before)
+}
+
 /// A line that starts with a lowercase letter of a list label, not with the rest of a wrapped line: «б) Об обострении»
 fn starts_with_label(line: &str) -> bool {
     let mut chars = line.chars();
     matches!((chars.next(), chars.next()), (Some(letter), Some(')')) if letter.is_lowercase())
+}
+
+/// The number of a note alone on its line, which a translation in lowercase follows without the text being wrapped:
+/// «1¶первый любовник (франц.)»
+fn is_note_number(line: &str) -> bool {
+    let number = line.trim();
+    (1..=MAX_ITEM_DIGITS).contains(&number.len())
+        && number.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 /// A line that does not end with punctuation: a heading, a line of a post
@@ -583,7 +597,7 @@ impl Splitter<'_> {
             for line in 0..count - 1 {
                 let (before, after) = (text(line), text(line + 1));
                 verse |= before.ends_with([',', ';']) && begins_upper(after, false);
-                typeset |= after.starts_with(char::is_lowercase) && !starts_with_label(after);
+                typeset |= wraps_into(before, after);
             }
             if !verse && !typeset {
                 let ends: Vec<_> = (0..count).map(|line| ending(text(line), weak)).collect();
@@ -602,7 +616,7 @@ impl Splitter<'_> {
         for line in 0..count - 1 {
             let (before, after) = (text(line), text(line + 1));
             let verse = before.ends_with([',', ';']) && begins_upper(after, false);
-            let wrapped = after.starts_with(char::is_lowercase) && !starts_with_label(after);
+            let wrapped = wraps_into(before, after);
             comma.push(comma[line] + usize::from(verse));
             lower.push(lower[line] + usize::from(wrapped));
         }
@@ -1935,13 +1949,26 @@ mod tests {
             sentences("будить и беспокоить\nIII\nморе уходит вспять"),
             ["будить и беспокоить", "III\nморе уходит вспять"]
         );
-        // A final mark in brackets ends a line before a number too: footnotes
+        // A final mark in brackets ends a line before a number too: footnotes; a translation in lowercase after the
+        // number of its note does not make the paragraph wrapped
         assert_eq!(
             sentences("Скупой рыцарь (англ).\n2\nАминь! (лат.)\n3\nв сторону (лат.)."),
             [
                 "Скупой рыцарь (англ).",
-                "2\nАминь! (лат.)",
+                "2",
+                "Аминь! (лат.)",
                 "3\nв сторону (лат.)."
+            ]
+        );
+        assert_eq!(
+            sentences(
+                "Антон Чехов\nБУМАЖНИК\nТри актера шли по дороге.\n1\nпервый любовник (франц.)"
+            ),
+            [
+                "Антон Чехов",
+                "БУМАЖНИК",
+                "Три актера шли по дороге.",
+                "1\nпервый любовник (франц.)"
             ]
         );
         // In verse a line of one letter is a word, not a heading; in a chat it is a message
