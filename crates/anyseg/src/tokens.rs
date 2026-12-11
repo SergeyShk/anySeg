@@ -1178,12 +1178,10 @@ impl Scanner<'_> {
             return true;
         }
         // A particle after a hyphen is a word of its own: «Извольте-с. Потом»
-        if !word.contains(char::is_uppercase)
+        if let Some(before) = self.text[..start].strip_suffix('-')
+            && before.chars().next_back().is_some_and(is_alpha)
+            && !word.contains(char::is_uppercase)
             && self.tables.particles.contains(&word_key)
-            && self.text[..start]
-                .strip_suffix('-')
-                .and_then(|before| before.chars().next_back())
-                .is_some_and(is_alpha)
         {
             return false;
         }

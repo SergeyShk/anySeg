@@ -315,6 +315,52 @@ pub(crate) struct Around<'a> {
 /// The last word of a line and the letters of its end that rhyme, if the line ends with a word
 type Ending<'a> = Option<(&'a str, &'a str)>;
 
+/// The endings of the lines of a long paragraph and running counts over them, so that a window reads its rhymes from
+/// its edges: the lines that rhyme with a line close to them, the first such line from each line on, and the rhyming
+/// lines whose last two letters differ from those of the rhyming line before them
+struct Rhymed<'a> {
+    ends: Vec<Ending<'a>>,
+    rhymed: Vec<usize>,
+    next: Vec<usize>,
+    changes: Vec<usize>,
+}
+
+impl<'a> Rhymed<'a> {
+    fn new(ends: Vec<Ending<'a>>) -> Self {
+        let count = ends.len();
+        let (mut rhymed, mut changes) = (vec![0], vec![0]);
+        let mut previous: Option<&str> = None;
+        for line in 0..count {
+            let rhymes = has_rhyme(&ends, line);
+            rhymed.push(rhymed[line] + usize::from(rhymes));
+            let letters = ends[line]
+                .filter(|_| rhymes)
+                .map(|(_, letters)| last_two(letters));
+            changes.push(
+                changes[line]
+                    + usize::from(letters.is_some() && previous.is_some() && letters != previous),
+            );
+            if letters.is_some() {
+                previous = letters;
+            }
+        }
+        let mut next = vec![count; count + 1];
+        for line in (0..count).rev() {
+            next[line] = if rhymed[line + 1] > rhymed[line] {
+                line
+            } else {
+                next[line + 1]
+            };
+        }
+        Rhymed {
+            ends,
+            rhymed,
+            next,
+            changes,
+        }
+    }
+}
+
 /// Whether a line rhymes with a line close to it: the same letters of the end, another word
 fn has_rhyme(ends: &[Option<(&str, &str)>], index: usize) -> bool {
     ends[index].is_some_and(|(word, letters)| {
@@ -361,6 +407,8 @@ struct Splitter<'a> {
     previous_sentence: Option<usize>,
     /// Round brackets of the current sentence opened before the token read and not closed
     open: usize,
+    /// The first token with a word of the current sentence, among the tokens read
+    first_word: Option<usize>,
 }
 
 /// What the lines around a line break tell of their paragraph
@@ -415,6 +463,7 @@ pub(crate) fn split(
         sentence: 0,
         previous_sentence: None,
         open: 0,
+        first_word: None,
     };
     // The first line whole, without the separators before it, as in the whole text
     let prefix = around.prefix.trim_start_matches(is_separator);
@@ -443,14 +492,17 @@ pub(crate) fn split(
             boundary = splitter.line_boundary(next_line - 1);
         }
         for position in index..=last {
-            words = words || has_word(splitter.piece(position));
             let span = tokens[position];
-            match tokens[position].slice(text) {
+            let piece = span.slice(text);
+            if !words && has_word(piece) {
+                words = true;
+                splitter.first_word = Some(position);
+            }
+            match piece {
                 "(" => splitter.open += 1,
                 ")" => splitter.open = splitter.open.saturating_sub(1),
                 _ => {}
             }
-            let piece = splitter.piece(position);
             let ends = position == last && (boundary || last + 1 == tokens.len());
             if ends
                 && tables.conventions.final_period_token
@@ -486,6 +538,7 @@ pub(crate) fn split(
             splitter.previous_sentence = Some(splitter.sentence);
             splitter.sentence = last + 1;
             splitter.open = 0;
+            splitter.first_word = None;
         }
         index = last + 1;
     }
@@ -553,9 +606,9 @@ impl Splitter<'_> {
             comma.push(comma[line] + usize::from(verse));
             lower.push(lower[line] + usize::from(wrapped));
         }
-        // The endings of the lines, the running count of the lines that rhyme with a line close to them, which a window
-        // can only lessen, and the running count of the lines with lowercase letters, for verse only
-        let mut ends: Option<(Vec<Ending<'_>>, Vec<usize>)> = None;
+        // The endings of the lines with their running counts, and the running count of the lines with lowercase letters,
+        // for verse only
+        let mut ends: Option<Rhymed<'_>> = None;
         let mut cased: Option<Vec<usize>> = None;
         let mut breaks = Vec::with_capacity(own - 1);
         let mut last: Option<(Range<usize>, Lines)> = None;
@@ -572,17 +625,12 @@ impl Splitter<'_> {
             let mut verse = comma[pairs.end] > comma[pairs.start];
             let typeset = lower[pairs.end] > lower[pairs.start];
             if !verse && !typeset {
-                let (ends, rhymed) = ends.get_or_insert_with(|| {
-                    let ends: Vec<_> = (0..count).map(|line| ending(text(line), weak)).collect();
-                    let mut rhymed = vec![0];
-                    for line in 0..count {
-                        rhymed.push(rhymed[line] + usize::from(has_rhyme(&ends, line)));
-                    }
-                    (ends, rhymed)
+                let rhymed = ends.get_or_insert_with(|| {
+                    Rhymed::new((0..count).map(|line| ending(text(line), weak)).collect())
                 });
                 // Fewer than half of the lines of the window rhyme in the paragraph: fewer do in the window
-                verse = (rhymed[lines.end] - rhymed[lines.start]) * 2 >= lines.len()
-                    && self.rhymes(&ends[lines.clone()], lines.clone());
+                verse = (rhymed.rhymed[lines.end] - rhymed.rhymed[lines.start]) * 2 >= lines.len()
+                    && self.window_rhymes(rhymed, lines.clone());
             }
             let cased = verse && {
                 let cased = cased.get_or_insert_with(|| {
@@ -682,6 +730,43 @@ impl Splitter<'_> {
                 }
                 [] => false,
             }
+    }
+
+    /// [`rhymes`](Self::rhymes) of a window of a long paragraph: a line rhymes in the window as in the paragraph, except
+    /// next to the edges of the window, where a line close to it may be outside
+    fn window_rhymes(&self, rhymed: &Rhymed<'_>, lines: Range<usize>) -> bool {
+        let (start, end) = (lines.start, lines.end);
+        if end - start < 2 * RHYME_WINDOW + MIN_RHYMES {
+            return self.rhymes(&rhymed.ends[lines.clone()], lines);
+        }
+        let window = &rhymed.ends[start..end];
+        let inner = start + RHYME_WINDOW..end - RHYME_WINDOW;
+        let edges: Vec<&str> = (start..inner.start)
+            .chain(inner.end..end)
+            .filter(|&line| has_rhyme(window, line - start))
+            .filter_map(|line| Some(last_two(rhymed.ends[line]?.1)))
+            .collect();
+        // At least half of the lines, so more than MIN_RHYMES: the endings must differ
+        let count = rhymed.rhymed[inner.end] - rhymed.rhymed[inner.start] + edges.len();
+        if count * 2 < end - start {
+            return false;
+        }
+        let first = rhymed.next[inner.start];
+        let mut seen = None;
+        if first < inner.end {
+            if rhymed.changes[inner.end] > rhymed.changes[first + 1] {
+                return true;
+            }
+            seen = rhymed.ends[first].map(|(_, letters)| last_two(letters));
+        }
+        for letters in edges {
+            match seen {
+                Some(other) if other != letters => return true,
+                Some(_) => {}
+                None => seen = Some(letters),
+            }
+        }
+        false
     }
 
     /// Whether all lines are within 30 % of the middle length and a mark closes the last one, which the lines of a
@@ -1126,7 +1211,7 @@ impl Splitter<'_> {
                 .take_while(|&position| !is_final(self.piece(position)))
                 .any(|position| {
                     self.is_inverted(self.piece(position))
-                        && (self.sentence..position).any(|before| has_word(self.piece(before)))
+                        && self.first_word.is_some_and(|word| word < position)
                 })
         };
         !self.capitals(index)
