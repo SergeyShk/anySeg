@@ -1,5 +1,5 @@
-"""Check of the installed package before publishing: segmentation, positions, threads, pickle, a stream, a document
-with other words and sentences, a part of a document, and the command
+"""Check of the installed package before publishing: segmentation, positions, threads, pickle, a stream and its
+CoNLL-U, a document with other words and sentences, a part of a document, CoNLL-U with an error, and the command
 
 Run: `python scripts/smoke.py [version]`; from the `scripts` directory Python imports the installed
 package, not the sources of the repository.
@@ -42,12 +42,20 @@ command = subprocess.run(
     check=True,
 )
 assert "2-3\tdel\t" in command.stdout, command
-# A paragraph without blank lines longer than 256 KiB comes in pieces of whole sentences
-long = "Кот спит. Ёж идёт.\n" * 20000
+# A paragraph without blank lines longer than 256 KiB comes in pieces of whole sentences, and its
+# lines are read by the lines around them: only the lines next to the lowercase one are wrapped
+long = "Кот спит\nЁж идёт\n" * 12000 + "Мама мыла\nраму.\n"
 stream = Segmenter("ru").stream(io.BytesIO(long.encode()))
-starts = [stream.start + start for doc in stream for start in doc.sentences.starts]
-assert starts == Segmenter("ru").segment(long).sentences.starts, len(starts)
+starts, conllu = [], ""
+for doc in stream:
+    starts += [stream.start + start for start in doc.sentences.starts]
+    conllu += doc.to_conllu(continued=stream.continued, cut=stream.cut)
+whole = Segmenter("ru").segment(long)
+assert starts == whole.sentences.starts, len(starts)
 assert stream.continued
+# The CoNLL-U of the pieces reads back as the whole text
+back = [doc.text for doc in anyseg.read_conllu(conllu)]
+assert back == [doc.text for doc in anyseg.read_conllu(whole.to_conllu())], len(back)
 order = Segmenter("es").segment("Cómpraselo ya.")
 words = [word.form for word in order.with_words({0: ["Compra", "se", "lo"]}).words]
 assert words == ["Compra", "se", "lo", "ya", "."], words
@@ -58,6 +66,13 @@ sentence = story.sentences[1]
 part = story.slice(sentence.start, sentence.end)
 assert (part.text, part.tokens.starts) == ("Vengo del mar.", [0, 6, 10, 13]), part
 assert [word.form for word in part.words] == ["Vengo", "de", "el", "mar", "."], part
+conllu = "# text = Ёж идёт\n1\tЁж\t_\t_\t_\t_\t2\t_\t_\t_\n2\tидёт\t_\t_\t_\t_\t3\t_\t_\t_\n\n"
+try:
+    anyseg.read_conllu(conllu)
+except ValueError as error:
+    assert str(error) == "line 3: the head is 3, but the sentence has 2 words", error
+else:
+    raise AssertionError("a head past the sentence is read")
 assert "site-packages" in anyseg.__file__, anyseg.__file__
 # Importing the module must not turn the GIL back on in free-threaded Python
 if sysconfig.get_config_var("Py_GIL_DISABLED"):
