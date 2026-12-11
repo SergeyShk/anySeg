@@ -2130,6 +2130,16 @@ mod tests {
     }
 
     #[test]
+    fn rhymes_in_windows_of_a_long_paragraph() {
+        // Verse: the line breaks before capital letters do not end sentences
+        let verse = "Звезда горит\nИ ночь молчит\nТуман плывет\nИ сон идет\n".repeat(80);
+        assert_eq!(sentences(&verse).len(), 1);
+        // Rhymes of one ending: a list, not verse
+        let list = "Мы шли домой\nСтоял зимой\nУшел вперед\nНаш хоровод\n".repeat(80);
+        assert_eq!(sentences(&list).len(), 320);
+    }
+
+    #[test]
     fn lines_that_only_look_like_verse() {
         for lines in [
             ["Иван Иванов", "Петр Петров", "Олег Сидоров", "Егор Козлов"],
