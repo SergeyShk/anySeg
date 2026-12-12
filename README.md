@@ -98,7 +98,7 @@ On the test files of the treebanks of Universal Dependencies 2.19, F1 (* marks n
 
 | Tool | Tokens, SynTagRus | Tokens, Taiga | Sentence ends, SynTagRus | Sentence ends, Taiga | Tokens/s from Python |
 | :-- | --: | --: | --: | --: | --: |
-| **anySeg 0.4** | 99.61 | **99.10** | **99.61** | **95.94** | **3.09 M** |
+| **anySeg 0.6** | 99.61 | **99.11** | **99.61** | **95.94** | **3.09 M** |
 | razdel 0.5.0 | 98.73 | 95.74 | 99.41 | 85.58 | 489 k |
 | NLTK 3.10.4 | 98.93 | 96.57 | 97.61 | 82.59 | 195 k |
 | spaCy 3.8.16 | 98.38 | 96.85 | 89.60 | 76.18 | 225 k |
@@ -109,7 +109,7 @@ Spanish:
 
 | Tool | Tokens, AnCora | Words, AnCora | Words, GSD | Sentence ends, AnCora | Sentence ends, GSD | Tokens/s from Python |
 | :-- | --: | --: | --: | --: | --: | --: |
-| **anySeg 0.4** | 99.93 | 99.92 | **99.85** | 99.54 | 96.74 | **4.16 M** |
+| **anySeg 0.6** | 99.93 | 99.92 | **99.85** | 99.54 | 96.74 | **4.16 M** |
 | NLTK 3.10.4 | 99.80 | 96.50 | 96.33 | 98.58 | 96.51 | 266 k |
 | spaCy 3.8.16 | 99.90 | 96.60 | 96.39 | 89.01 | 92.31 | 371 k |
 | Stanza 1.15.0 * | **99.99** | **99.95** | 99.80 | **99.59** | 97.37 | 13 k |
