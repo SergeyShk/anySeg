@@ -20,7 +20,7 @@ pip install --index-url https://test.pypi.org/simple/ --pre anyseg
 
 ## Compatibility { #compatibility }
 
-Segmentation - the tokens, words and sentences of a text - may change in a minor release. The Python API changes only by addition: the names of the package, the attributes and methods of its classes and their parameters stay, and a new parameter has a default.
+Segmentation, the parts of a document and their boundaries, changes only in a minor release. Until 2.0 the Python API changes only by addition: the names of the package, the attributes and methods of its classes, the columns of a document and the parameters stay, a new parameter has a default, and a call raises exceptions of the same classes.
 
 ## Building from source
 
