@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -960,7 +960,7 @@
 </div>
 </div>
 <h3 id="abbreviations">Abbreviations and initials<a class="headerlink" href="#abbreviations" title="Permanent link">&para;</a></h3>
-<p>A common abbreviation keeps its period: «г.», «т.», «е.», «тыс.», «руб.», «им.», «окт.»; so does a single letter - an initial «А.» or a lowercase letter of an abbreviation, except the word «я». At the end of a sentence, the period of an abbreviation is a token of its own: «т. д.» at the end gives «т.», «д», «.». More abbreviations can be <a href="../segmenter/#lists">added to the segmenter</a>.</p>
+<p>A common abbreviation keeps its period: «г.», «т.», «е.», «тыс.», «руб.», «им.», «окт.», and a common short form of a first name with a capital letter: «Вл.», «Дм.», «Мих.»; so does a single letter - an initial «А.» or a lowercase letter of an abbreviation, except the word «я» and the particle after a hyphen: «знаю-с.» gives «знаю», «-», «с», «.». At the end of a sentence, the period of an abbreviation is a token of its own: «т. д.» at the end gives «т.», «д», «.». More abbreviations can be <a href="../segmenter/#lists">added to the segmenter</a>.</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="__tabbed_2_1" name="__tabbed_2" type="radio" /><input id="__tabbed_2_2" name="__tabbed_2" type="radio" /><div class="tabbed-labels"><label for="__tabbed_2_1">Code</label><label for="__tabbed_2_2">Result</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
@@ -1047,7 +1047,7 @@
 </div>
 </div>
 <h2 id="sentences">Sentences<a class="headerlink" href="#sentences" title="Permanent link">&para;</a></h2>
-<p>A paragraph always starts a sentence. Inside it, a sentence ends at final marks - «.», «!», «?», «…» and their runs, with the closing quotes and brackets right after them - when a capital letter, a digit, an opening quote or bracket before a capital letter, or a dash before a capital letter follows - but not a source in brackets after a quotation: «…!» (Пушкин). A lowercase letter goes on with the sentence: the words of the author after a line of dialogue («— спросил он») and a thought after an ellipsis. A period without a space before a capital letter ends a sentence too.</p>
+<p>A paragraph always starts a sentence. Inside it, a sentence ends at final marks - «.», «!», «?», «…» and their runs, with the closing quotes and brackets right after them - when a capital letter, a digit, an opening quote or bracket before a capital letter, or a dash before a capital letter follows - but not a source in brackets after a quotation: «…!» (Пушкин). A lowercase letter goes on with the sentence: the words of the author after a line of dialogue («— спросил он») and a thought after an ellipsis. In a paragraph without capital letters (in a long one, in the lines around) - a chat, the output of speech recognition - it starts a sentence after «.», «!», «?» and a space, but not after an ellipsis or a mark alone in brackets: «привет. как дела? норм», «13 (?) августа». A period without a space before a capital letter ends a sentence too.</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="7:2"><input checked="checked" id="__tabbed_7_1" name="__tabbed_7" type="radio" /><input id="__tabbed_7_2" name="__tabbed_7" type="radio" /><div class="tabbed-labels"><label for="__tabbed_7_1">Code</label><label for="__tabbed_7_2">Result</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
@@ -1066,7 +1066,7 @@
 </div>
 </div>
 <h3 id="sentence-abbreviations">Abbreviations<a class="headerlink" href="#sentence-abbreviations" title="Permanent link">&para;</a></h3>
-<p>An abbreviation ends a sentence before a capital letter when the language lists it as one that usually stands at the end - «т. д.», «т. п.», «др.», «и пр.», «проч.», «н. э.», «тел.» - or when it follows a number: «в 1914 г.», «15 000 р.», «60 км/ч.». Other abbreviations and initials do not end a sentence: «г. Москва», «А. С. Пушкин». A single letter that is not an initial does: a Latin letter before a Russian word, as a variable or a name - «через x. Тогда», «Петра I. У него» - and a capital letter after a quantity, as a unit: «5 А. Напряжение», but not after a year, a date or a time: «в 12:00 В. Путин».</p>
+<p>An abbreviation ends a sentence before a capital letter when the language lists it as one that usually stands at the end - «т. д.», «т. п.», «др.», «и пр.», «проч.», «н. э.», «тел.» - or when it follows a number: «в 1914 г.», «15 000 р.», «60 км/ч.». Other abbreviations and initials do not end a sentence: «г. Москва», «А. С. Пушкин», «Вл. Соловьев». A single letter that is not an initial does: a Latin letter before a Russian word, as a variable or a name - «через x. Тогда», «Петра I. У него» - and a capital letter after a quantity, as a unit: «5 А. Напряжение», but not after a year, a date or a time: «в 12:00 В. Путин». Before a word that no name starts with - a pronoun, a conjunction, a preposition, a particle - a sentence ends after a single capital letter, «витамин В. Он», and after a lowercase abbreviation: «отвечал им. Когда же», where «им» is a pronoun, but «школа им. Пушкина». In brackets neither ends a sentence, nor does the abbreviation before quotes, as a title follows: «(см. Как работать)», «(Энгельс Ф. Об искусстве)», «с. г. "О законе"».</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="8:2"><input checked="checked" id="__tabbed_8_1" name="__tabbed_8" type="radio" /><input id="__tabbed_8_2" name="__tabbed_8" type="radio" /><div class="tabbed-labels"><label for="__tabbed_8_1">Code</label><label for="__tabbed_8_2">Result</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
@@ -1124,7 +1124,7 @@
 <ul>
 <li>before a list item - a bullet, an emoji, «1)», «1.», «а)» - or a line of dialogue; a dash at the end of the line before a line of dialogue closes that line: «Кто там? —»;</li>
 <li>at a line without words: «***», «-», and before a number alone on a line, the number of a stanza or a chapter: «5», «IV.» - but not the number of a page, an Arabic one between a line without a final mark and a lowercase one; after a Roman number alone on a line, with a period or without, before a capital letter: «II¶Две жизни не прожить». A Roman number is one in its standard form, «XXIV», with Cyrillic «Х» and «І» for the Roman letters they look like;</li>
-<li>after a line without final punctuation before a line with a capital letter: a heading, a line of a post. This rule is silent in text wrapped at the width of the page, where some line goes on with a lowercase letter, and in verse, except after a line without lowercase letters in a paragraph that has them, which is a heading. In verse a line of one letter is a word, not a heading, unless it is a Roman number: «Я», but «V». A paragraph reads as verse when some line ends with a comma or a semicolon before a line with a capital letter, or when its lines rhyme. Verse without rhymes and such marks splits by lines, as a post does.</li>
+<li>after a line without final punctuation before a line with a capital letter: a heading, a line of a post. This rule is silent in text wrapped at the width of the page, where some line goes on with a lowercase letter other than that of a list label «б)», and in verse, except after a line without lowercase letters in a paragraph that has them, which is a heading. In verse a line of one letter is a word, not a heading, unless it is a Roman number: «Я», but «V». A paragraph reads as verse when some line ends with a comma or a semicolon before a line with a capital letter, or when its lines rhyme; a long paragraph reads so, and as wrapped text, by the lines around each line break. Verse without rhymes and such marks splits by lines, as a post does.</li>
 </ul>
 <p><img alt="Three paragraphs: verse, where a sentence goes on across the lines the author broke; text wrapped at the width of the page; a list and a heading, where every line starts a sentence" src="../img/lines.svg" /></p>
 <div class="tabbed-set tabbed-alternate" data-tabs="11:2"><input checked="checked" id="__tabbed_11_1" name="__tabbed_11" type="radio" /><input id="__tabbed_11_2" name="__tabbed_11" type="radio" /><div class="tabbed-labels"><label for="__tabbed_11_1">Code</label><label for="__tabbed_11_2">Result</label></div>
@@ -1248,7 +1248,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "content.code.copy", "search.highlight", "search.suggest"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

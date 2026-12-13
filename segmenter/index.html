@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1160,8 +1160,8 @@ Segmenter('ru', abbreviations=('сущ',), tokens=('C++', 'т.н.'))
 <p class="metric-meta"><code>stream</code> · <code>Stream</code></p>
 <div class="signature highlight"><pre><span></span><code><span class="n">stream</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
 </code></pre></div>
-<p>The documents of a large text read from a file as they are asked for, without reading it whole. Complete paragraphs come in pieces of about 64 KiB, and a paragraph without blank lines longer than 256 KiB in pieces of whole sentences. The documents have the sentences and words of the whole text, except in a paragraph that long, whose pieces are segmented each alone; so that the memory does not grow with the text, a sentence or a word longer than 256 KiB is cut, and a run of whitespace that long at the start of a line is left out. A file in binary mode is read as UTF-8 and gives a complete paragraph as soon as it comes, from a pipe as well, while in text mode a read waits for 64 KiB or the end: for input that comes in parts, read <code>sys.stdin.buffer</code>, not <code>sys.stdin</code>. Every document is segmented without the GIL; one iterator serves one thread at a time, as <code>pipe</code> does.</p>
-<p>The iterator tells about the last document it gave: <code>start</code> is the position of its first character in the text of the file, and <code>continued</code> is whether its first paragraph goes on with the last one of the document before it.</p>
+<p>The documents of a large text read from a file as they are asked for, without reading it whole. Complete paragraphs come in pieces of about 64 KiB, and a paragraph without blank lines longer than 256 KiB in pieces of whole sentences. The documents have the sentences and words of the whole text, except next to the cuts of a paragraph that long, as <a href="../cli/"><code>anyseg</code></a> says; so that the memory does not grow with the text, a sentence or a word longer than 256 KiB is cut, and a run of whitespace that long at the start of a line is left out. A file in binary mode is read as UTF-8 and gives a complete paragraph as soon as it comes, from a pipe as well, while in text mode a read waits for 64 KiB or the end: for input that comes in parts, read <code>sys.stdin.buffer</code>, not <code>sys.stdin</code>. Every document is segmented without the GIL; one iterator serves one thread at a time, as <code>pipe</code> does.</p>
+<p>The iterator tells about the last document it gave: <code>start</code> is the position of its first character in the text of the file, <code>continued</code> is whether its first paragraph goes on with the last one of the document before it, and <code>cut</code> whether its last paragraph goes on in the next document. The first line of a document that goes on with a paragraph has no <code>break_before</code>, as the first line of a paragraph, and the text of a document cut in a paragraph ends with the whitespace after the cut. Written by <a href="../document/#to_conllu"><code>to_conllu</code></a> with <code>continued</code> and <code>cut</code>, the documents are CoNLL-U that reads back as the whole text.</p>
 <p><img alt="The documents of a file: short paragraphs in pieces of about 64 KiB, and a paragraph without blank lines longer than 256 KiB in pieces of whole sentences that go on with it" src="../img/stream.svg" /></p>
 <table>
 <thead>
@@ -1243,7 +1243,7 @@ Segmenter('ru', abbreviations=('сущ',), tokens=('C++', 'т.н.'))
 </div>
 </div>
 <h2 id="rust">Rust<a class="headerlink" href="#rust" title="Permanent link">&para;</a></h2>
-<p>The segmenter is the Rust crate <code>anyseg</code>, with every language behind a Cargo feature, on by default: <code>ru</code> (Russian) and <code>es</code> (Spanish). It has the same <code>Segmenter</code> with <code>tokenize</code>, <code>sentenize</code> and <code>segment</code>, and gives positions in bytes of the UTF-8 string. <code>segment_string</code> takes a <code>String</code> without copying it, <code>stream</code> gives the documents of a text read from a reader in pieces, as in Python, and <code>ConlluWriter</code> writes documents - the pieces of a long text - into one CoNLL-U, with the sentences numbered through them.</p>
+<p>The segmenter is the Rust crate <code>anyseg</code>, with every language behind a Cargo feature, on by default: <code>ru</code> (Russian) and <code>es</code> (Spanish). It has the same <code>Segmenter</code> with <code>tokenize</code>, <code>sentenize</code> and <code>segment</code>, and gives positions in bytes of the UTF-8 string. <code>segment_string</code> takes a <code>String</code> without copying it, <code>stream</code> gives the documents of a text read from a reader in pieces, as in Python, and <code>ConlluWriter</code> writes documents - the pieces of a long text - into one CoNLL-U, with the sentences numbered through them and the space after a paragraph cut by the length of a piece (<code>Piece::cut</code>, <code>ConlluWriter::cut_paragraph</code>).</p>
 <div class="highlight"><pre><span></span><code><span class="k">use</span><span class="w"> </span><span class="n">anyseg</span><span class="p">::</span><span class="n">Segmenter</span><span class="p">;</span>
 
 <span class="kd">let</span><span class="w"> </span><span class="n">segmenter</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Segmenter</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="s">"ru"</span><span class="p">).</span><span class="n">unwrap</span><span class="p">();</span>
@@ -1336,7 +1336,7 @@ Segmenter('ru', abbreviations=('сущ',), tokens=('C++', 'т.н.'))
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "content.code.copy", "search.highlight", "search.suggest"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

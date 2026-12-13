@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1508,7 +1508,7 @@
 <div class="metric-card">
 <h3 id="to_conllu">Document in CoNLL-U<a class="headerlink" href="#to_conllu" title="Permanent link">&para;</a></h3>
 <p class="metric-meta"><code>to_conllu</code> · <code>str</code></p>
-<div class="signature highlight"><pre><span></span><code><span class="n">to_conllu</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">doc_id</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<div class="signature highlight"><pre><span></span><code><span class="n">to_conllu</span><span class="p">(</span><span class="o">*</span><span class="p">,</span> <span class="n">doc_id</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">continued</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">cut</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 </code></pre></div>
 <p>The document in CoNLL-U, every sentence followed by a blank line. A document read from CoNLL-U is written as it was read, with the columns set since. Otherwise every sentence gets the comments <code>sent_id</code> and <code>text</code>, the first one <code>newdoc</code> and every paragraph <code>newpar</code>, and the space after a token inside a paragraph goes to MISC: <code>SpaceAfter=No</code> when there is none and <code>SpacesAfter</code> when it is not one space; the indent of the first line of a paragraph goes to <code>SpacesBefore</code> of its first token. A multiword token has its line before the lines of its words, with the range of their IDs. Forms, the comment <code>text</code> and the values are in Unicode NFC, as CoNLL-U requires, and a lone surrogate is U+FFFD; the document keeps its text.</p>
 <table>
@@ -1526,6 +1526,18 @@
 <td style="text-align: left;"><code>str</code></td>
 <td style="text-align: left;"><code>None</code></td>
 <td style="text-align: left;">ID of the document: <code>newdoc</code> gets it and <code>sent_id</code> becomes <code>ID-N</code>, so that the sentences of several documents in one file have distinct IDs; a document read from CoNLL-U keeps its own comments and ignores it</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>continued</code></td>
+<td style="text-align: left;"><code>bool</code></td>
+<td style="text-align: left;"><code>False</code></td>
+<td style="text-align: left;">The first sentence goes on with the paragraph of the sentence written before it, in the <a href="../segmenter/#stream">document of a stream</a> before this one, as <code>Stream.continued</code> tells: it gets neither <code>newdoc</code> nor <code>newpar</code>, and its first token no indent</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cut</code></td>
+<td style="text-align: left;"><code>bool</code></td>
+<td style="text-align: left;"><code>False</code></td>
+<td style="text-align: left;">The last paragraph goes on in the next document of a stream, as <code>Stream.cut</code> tells: the whitespace that ends the text goes to MISC of the last token, so that the CoNLL-U reads back with it</td>
 </tr>
 </tbody>
 </table>
@@ -1652,7 +1664,7 @@
 <p>The documents of a text in CoNLL-U, in order. The comment <code>newdoc</code> starts a document and <code>newpar</code> a paragraph. The text of a sentence is its comment <code>text</code> or, without it, the forms of its tokens with the spaces of <code>SpaceAfter</code> and <code>SpacesAfter</code>; the sentences of a paragraph are joined by a space (none after <code>SpaceAfter=No</code>), the paragraphs by a blank line, after which <code>SpacesBefore</code> of the first token is the indent of the paragraph. Comments, the lines of multiword tokens and empty nodes are kept, so that <code>to_conllu</code> writes the text back as it was, with LF line ends. A byte order mark at the start is skipped.</p>
 <p>Exceptions:</p>
 <ul>
-<li><code>ValueError</code> - the text does not end with a blank line, a line is neither a comment, a blank line nor a token line of 10 columns with plain numbers for IDs, in order, and for a head, a comment follows token lines, a sentence has no words or a multiword token misses some, or the forms do not match the text of their sentence or the text holds characters that no token has.</li>
+<li><code>ValueError</code> - the text does not end with a blank line, a line is neither a comment, a blank line nor a token line of 10 columns with plain numbers for IDs, in order, and for a head, a head is past the words of its sentence, a comment follows token lines, a sentence has no words or a multiword token misses some, or the forms do not match the text of their sentence or the text holds characters that no token has.</li>
 </ul>
 <div class="tabbed-set tabbed-alternate" data-tabs="10:2"><input checked="checked" id="__tabbed_10_1" name="__tabbed_10" type="radio" /><input id="__tabbed_10_2" name="__tabbed_10" type="radio" /><div class="tabbed-labels"><label for="__tabbed_10_1">Code</label><label for="__tabbed_10_2">Result</label></div>
 <div class="tabbed-content">
@@ -1755,7 +1767,7 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "content.code.copy", "search.highlight", "search.suggest"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
