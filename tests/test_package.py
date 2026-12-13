@@ -1,5 +1,6 @@
 import importlib
 import importlib.metadata
+import inspect
 import re
 import shutil
 import subprocess
@@ -33,6 +34,41 @@ def test_public_names():
     assert anyseg.__all__ == sorted(anyseg.__all__)
     assert all(hasattr(anyseg, name) for name in anyseg.__all__)
     assert anyseg.Segmenter.__module__ == anyseg.Span.__module__ == "anyseg"
+
+
+PROTOCOL = ("__contains__", "__eq__", "__getitem__", "__hash__", "__iter__", "__len__", "__next__")
+
+
+def _signature(obj):
+    if inspect.isclass(obj) and "__new__" not in vars(obj):
+        return ""
+    try:
+        signature = inspect.signature(obj)
+    except (TypeError, ValueError):
+        return ""
+    parameters = [p.replace(annotation=p.empty) for p in signature.parameters.values()]
+    return str(signature.replace(parameters=parameters, return_annotation=signature.empty))
+
+
+def _api():
+    lines = []
+    for name in anyseg.__all__:
+        obj = getattr(anyseg, name)
+        lines.append(name + _signature(obj))
+        if inspect.isclass(obj):
+            members = [m for m in dir(obj) if not m.startswith("_")]
+            members += [m for m in PROTOCOL if vars(obj).get(m) is not None]
+            lines += [f"{name}.{m}{_signature(getattr(obj, m))}" for m in members]
+    return set(lines)
+
+
+def test_api():
+    # The API changes only by addition (docs/installation.md#compatibility): a line of api.txt
+    # is removed only with a breaking release and changed only to add a parameter with a default
+    stored = set((ROOT / "tests" / "api.txt").read_text(encoding="utf-8").splitlines())
+    current = _api()
+    assert not stored - current, f"removed or changed: {sorted(stored - current)}"
+    assert not current - stored, f"add to tests/api.txt: {sorted(current - stored)}"
 
 
 def test_extension():
