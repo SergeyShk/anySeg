@@ -18,6 +18,10 @@ Pre-release versions `X.Y.Z.devN` are published only on TestPyPI:
 pip install --index-url https://test.pypi.org/simple/ --pre anyseg
 ```
 
+## Compatibility { #compatibility }
+
+Segmentation, the parts of a document and their boundaries, changes only in a minor release. Until 2.0 the Python API changes only by addition: the names of the package, the attributes and methods of its classes, the columns of a document and the parameters stay, a new parameter has a default, and a call raises exceptions of the same classes.
+
 ## Building from source
 
 On other platforms pip builds the package from source, which requires [Rust](https://www.rust-lang.org/tools/install) 1.88 or newer:

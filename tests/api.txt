@@ -1,0 +1,170 @@
+Document
+Document.__eq__(self, value, /)
+Document.__hash__(self, /)
+Document.column(self, /, name)
+Document.column: deprel
+Document.column: deps
+Document.column: feats
+Document.column: form
+Document.column: head
+Document.column: lemma
+Document.column: misc
+Document.column: upos
+Document.column: xpos
+Document.from_tokens(text, starts, ends, *, sentence_starts=None, words=None)
+Document.lines
+Document.multiword_tokens
+Document.paragraphs
+Document.sentences
+Document.set_columns(self, /, **columns)
+Document.set_columns: deprel
+Document.set_columns: deps
+Document.set_columns: feats
+Document.set_columns: head
+Document.set_columns: lemma
+Document.set_columns: misc
+Document.set_columns: upos
+Document.set_columns: xpos
+Document.slice(self, /, start, end)
+Document.text
+Document.to_conllu(self, /, *, doc_id=None, continued=False, cut=False)
+Document.tokens
+Document.with_sentences(self, /, starts)
+Document.with_words(self, /, words)
+Document.words
+Line
+Line.__eq__(self, value, /)
+Line.__hash__(self, /)
+Line.break_before
+Line.end
+Line.index
+Line.start
+Line.text
+Lines
+Lines.__contains__(self, key, /)
+Lines.__eq__(self, value, /)
+Lines.__getitem__(self, key, /)
+Lines.__hash__(self, /)
+Lines.__iter__(self, /)
+Lines.__len__(self, /)
+Lines.count(self, value, /)
+Lines.ends
+Lines.index(self, value, start=0, stop=Ellipsis, /)
+Lines.starts
+Paragraph
+Paragraph.__eq__(self, value, /)
+Paragraph.__hash__(self, /)
+Paragraph.end
+Paragraph.index
+Paragraph.sentences
+Paragraph.start
+Paragraph.text
+Paragraph.tokens
+Paragraphs
+Paragraphs.__contains__(self, key, /)
+Paragraphs.__eq__(self, value, /)
+Paragraphs.__getitem__(self, key, /)
+Paragraphs.__hash__(self, /)
+Paragraphs.__iter__(self, /)
+Paragraphs.__len__(self, /)
+Paragraphs.count(self, value, /)
+Paragraphs.ends
+Paragraphs.index(self, value, start=0, stop=Ellipsis, /)
+Paragraphs.starts
+Segmenter(lang, *, abbreviations=None, tokens=None)
+Segmenter.__eq__(self, value, /)
+Segmenter.__hash__(self, /)
+Segmenter.abbreviations
+Segmenter.lang
+Segmenter.pipe(self, /, texts, *, threads=1, batch_size=1000)
+Segmenter.segment(self, /, text)
+Segmenter.sentenize(self, /, text)
+Segmenter.stream(self, /, file)
+Segmenter.tokenize(self, /, text)
+Segmenter.tokens
+Sentence
+Sentence.__eq__(self, value, /)
+Sentence.__hash__(self, /)
+Sentence.end
+Sentence.index
+Sentence.paragraph
+Sentence.start
+Sentence.text
+Sentence.tokens
+Sentence.words
+Sentences
+Sentences.__contains__(self, key, /)
+Sentences.__eq__(self, value, /)
+Sentences.__getitem__(self, key, /)
+Sentences.__hash__(self, /)
+Sentences.__iter__(self, /)
+Sentences.__len__(self, /)
+Sentences.count(self, value, /)
+Sentences.ends
+Sentences.index(self, value, start=0, stop=Ellipsis, /)
+Sentences.starts
+Span(start, end, text)
+Span.__eq__(self, value, /)
+Span.__hash__(self, /)
+Span.end
+Span.start
+Span.text
+Stream
+Stream.__eq__(self, value, /)
+Stream.__hash__(self, /)
+Stream.__iter__(self, /)
+Stream.__next__(self, /)
+Stream.continued
+Stream.cut
+Stream.start
+Token
+Token.__eq__(self, value, /)
+Token.__hash__(self, /)
+Token.end
+Token.index
+Token.sentence
+Token.spaces_after
+Token.start
+Token.text
+Token.words
+Tokens
+Tokens.__contains__(self, key, /)
+Tokens.__eq__(self, value, /)
+Tokens.__getitem__(self, key, /)
+Tokens.__hash__(self, /)
+Tokens.__iter__(self, /)
+Tokens.__len__(self, /)
+Tokens.count(self, value, /)
+Tokens.ends
+Tokens.index(self, value, start=0, stop=Ellipsis, /)
+Tokens.starts
+Word
+Word.__eq__(self, value, /)
+Word.__hash__(self, /)
+Word.deprel
+Word.deps
+Word.feats
+Word.form
+Word.head
+Word.id
+Word.index
+Word.lemma
+Word.misc
+Word.sentence
+Word.token
+Word.upos
+Word.xpos
+Words
+Words.__contains__(self, key, /)
+Words.__eq__(self, value, /)
+Words.__getitem__(self, key, /)
+Words.__hash__(self, /)
+Words.__iter__(self, /)
+Words.__len__(self, /)
+Words.count(self, value, /)
+Words.index(self, value, start=0, stop=Ellipsis, /)
+__version__
+read_conllu(text)
+segment(text, *, lang)
+sentenize(text, *, lang)
+tokenize(text, *, lang)
