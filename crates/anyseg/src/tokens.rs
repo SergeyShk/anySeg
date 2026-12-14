@@ -820,7 +820,8 @@ impl Scanner<'_> {
             ':' if digits && piece.len() <= 2 && only(Joint::Colon) => {
                 let end = self.digits_end(next);
                 if end - next != 2
-                    || (self.get(end).is_some_and(is_word) && self.number_run(next) != end)
+                    || (self.get(end).is_some_and(is_word)
+                        && (self.tables.units.is_empty() || self.number_run(next) != end))
                 {
                     return None;
                 }
@@ -1035,7 +1036,9 @@ impl Scanner<'_> {
                 end + 1
             } else if digits {
                 self.percent_ending(end)
-            } else if self.text.as_bytes().get(end) == Some(&b'!') {
+            } else if self.text.as_bytes().get(end) == Some(&b'!')
+                && !self.tables.marked_names.is_empty()
+            {
                 self.marked_name(start, end)
             } else {
                 self.dotted_name(start, end)
