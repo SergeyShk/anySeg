@@ -1119,6 +1119,16 @@ impl Scanner<'_> {
     fn quote_open(&self, index: usize) -> bool {
         let text = &self.text[self.start..index];
         for (at, character) in text.char_indices().rev() {
+            // A line that ends a sentence ends the quotations of the paragraph before it, as a blank line does:
+            // «Give 'em hell.¶The players' bench»
+            if character == '\n'
+                && text[..at]
+                    .trim_end()
+                    .trim_end_matches(['"', '\'', '\u{2019}', '\u{201d}', ')'])
+                    .ends_with(['.', '!', '?', '\u{2026}'])
+            {
+                return false;
+            }
             if character == '\u{2018}' {
                 return true;
             }
@@ -2439,6 +2449,11 @@ mod english {
             ),
             ("AT&T and/or", &["AT&T", "and", "/", "or"]),
             ("Yahoo! reported", &["Yahoo!", "reported"]),
+            // A line that ends a sentence closes no quotation for the lines after it
+            (
+                "Give 'em hell.\nThe players' bench",
+                &["Give", "'", "em", "hell", ".", "The", "players'", "bench"],
+            ),
         ]);
     }
 
