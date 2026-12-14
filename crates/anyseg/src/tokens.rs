@@ -38,6 +38,19 @@ pub(crate) fn is_mark(character: char) -> bool {
     is_combining_mark(character)
 }
 
+/// The last character of a text before the combining marks at its end: the letter that they belong to, so that a
+/// decomposed «й» or «á» ends a word as the composed one does
+pub(crate) fn last_base(text: &str) -> Option<char> {
+    text.chars().rev().find(|&character| !is_mark(character))
+}
+
+/// The length of a text in characters without its combining marks, the same for the composed and the decomposed forms
+pub(crate) fn glyphs(text: &str) -> usize {
+    text.chars()
+        .filter(|&character| !is_mark(character))
+        .count()
+}
+
 /// Characters that join the letters of a word without being letters: soft hyphen, zero width (non-)joiner, the format
 /// marks and the tags
 fn is_joiner(character: char) -> bool {
@@ -536,7 +549,7 @@ impl Scanner<'_> {
             .or_else(|| self.letter_mouth(start, index))?;
         // After a number or a word a digit is a score or an equation, and so is a letter after «=»: «2:3»,
         // «n=3», «F=P/S»
-        let after_word = self.text[..start].chars().next_back().is_some_and(is_word);
+        let after_word = last_base(&self.text[..start]).is_some_and(is_word);
         if after_word && (mouth.is_ascii_digit() || (eyes == '=' && mouth.is_alphabetic())) {
             return None;
         }
@@ -557,7 +570,7 @@ impl Scanner<'_> {
     fn letter_mouth(&self, start: usize, index: usize) -> Option<char> {
         self.get(index).filter(|c| {
             self.tables.conventions.emoticon_mouths.contains(*c)
-                && !self.text[..start].chars().next_back().is_some_and(is_word)
+                && !last_base(&self.text[..start]).is_some_and(is_word)
         })
     }
 
@@ -1180,7 +1193,7 @@ impl Scanner<'_> {
         }
         // A particle after a hyphen is a word of its own: «Извольте-с. Потом»
         if let Some(before) = self.text[..start].strip_suffix('-')
-            && before.chars().next_back().is_some_and(is_alpha)
+            && last_base(before).is_some_and(is_alpha)
             && !word.contains(char::is_uppercase)
             && self.tables.particles.contains(&word_key)
         {
@@ -2006,6 +2019,16 @@ mod spanish {
             .iter()
             .map(|span| span.slice(text))
             .collect()
+    }
+
+    #[test]
+    fn decomposed_letters() {
+        use unicode_normalization::UnicodeNormalization;
+        // After a word with a decomposed «á» a letter or a digit is no mouth of a face, as after «hora»
+        for mouth in ["v", "3"] {
+            let text: String = format!("mamá:{mouth}").nfd().collect();
+            assert_eq!(tokens(&text), ["mama\u{301}", ":", mouth]);
+        }
     }
 
     #[test]
