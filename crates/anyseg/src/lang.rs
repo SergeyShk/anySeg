@@ -113,10 +113,14 @@ pub(crate) struct Conventions {
     pub(crate) comma_groups: bool,
     /// The numbers of digits that make groups separated by spaces a phone number
     pub(crate) phone_digits: Option<(usize, usize)>,
-    /// A group of three digits and one of four joined by a hyphen are a phone number, not a range
-    pub(crate) hyphen_phones: bool,
+    /// A group of three or five digits and one of four joined by a hyphen are a code, not a range: a phone number
+    /// «345-9945», a ZIP code «77042-2016»
+    pub(crate) hyphen_codes: bool,
     /// An e-mail address may have a host without a domain, in capitals: «Rice@ENRON»
     pub(crate) local_hosts: bool,
+    /// An e-mail address whose local part is cut with «...», as archives of mail mask it, is one token:
+    /// «franz371...@gmail.com»
+    pub(crate) masked_mail: bool,
     /// A number after «#» is a sign and a number, not a hashtag: «#1»
     pub(crate) number_signs: bool,
     /// The extension of a file after a space, with its period, is a token: «.doc»
@@ -201,13 +205,14 @@ impl Default for Conventions {
             digit_groups: DigitGroups::default(),
             comma_groups: false,
             phone_digits: None,
-            hyphen_phones: false,
+            hyphen_codes: false,
             stamp_marks: Vec::new(),
             angle_runs: false,
             digit_apostrophes: false,
             sentence_items: false,
             lowercase_starts: false,
             local_hosts: false,
+            masked_mail: false,
             number_signs: false,
             file_extensions: false,
             final_references: false,
@@ -295,8 +300,9 @@ impl Conventions {
                     }
                 }
                 "comma_groups" => conventions.comma_groups = flag("yes", "no"),
-                "hyphen_phones" => conventions.hyphen_phones = flag("yes", "no"),
+                "hyphen_codes" => conventions.hyphen_codes = flag("yes", "no"),
                 "local_hosts" => conventions.local_hosts = flag("yes", "no"),
+                "masked_mail" => conventions.masked_mail = flag("yes", "no"),
                 "number_signs" => conventions.number_signs = flag("yes", "no"),
                 "file_extensions" => conventions.file_extensions = flag("yes", "no"),
                 "lowercase_starts" => conventions.lowercase_starts = flag("yes", "no"),
@@ -958,6 +964,15 @@ mod conventions {
     }
 
     #[test]
+    fn url_schemes() {
+        // A scheme of a URL is no convention of a language
+        assert_eq!(
+            tokens(&language(""), "Пишите: mailto:info@example.ru"),
+            ["Пишите", ":", "mailto:info@example.ru"]
+        );
+    }
+
+    #[test]
     fn hyphens() {
         assert_eq!(
             tokens(&language(""), "sociedad-estado Wi-Fi"),
@@ -1378,12 +1393,13 @@ mod conventions {
         };
         let split = "digit_ranges = split\n";
         assert_eq!(tokens_of(split, "345-9945"), ["345", "-", "9945"]);
+        assert_eq!(tokens_of(split, "77042-2016"), ["77042", "-", "2016"]);
         assert_eq!(
             tokens_of(
-                "digit_ranges = split\nhyphen_phones = yes",
-                "345-9945 1990-1995"
+                "digit_ranges = split\nhyphen_codes = yes",
+                "345-9945 77042-2016 1990-1995"
             ),
-            ["345-9945", "1990", "-", "1995"]
+            ["345-9945", "77042-2016", "1990", "-", "1995"]
         );
         assert_eq!(tokens_of("", "<<File>>"), ["<", "<", "File", ">", ">"]);
         assert_eq!(
@@ -1408,6 +1424,33 @@ mod conventions {
         );
         assert_eq!(tokens_of("", "Rice@ENRON"), ["Rice", "@ENRON"]);
         assert_eq!(tokens_of("local_hosts = yes", "Rice@ENRON"), ["Rice@ENRON"]);
+        let masked = "Write to franz371...@gmail.com or john.smi...@cogeco.ca";
+        assert_eq!(
+            tokens_of("", masked),
+            [
+                "Write",
+                "to",
+                "franz371",
+                "...",
+                "@gmail.com",
+                "or",
+                "john",
+                ".",
+                "smi",
+                "...",
+                "@cogeco.ca"
+            ]
+        );
+        assert_eq!(
+            tokens_of("masked_mail = yes", masked),
+            [
+                "Write",
+                "to",
+                "franz371...@gmail.com",
+                "or",
+                "john.smi...@cogeco.ca"
+            ]
+        );
         assert_eq!(tokens_of("", "#1"), ["#1"]);
         assert_eq!(
             tokens_of("number_signs = yes", "#1 #one"),
@@ -1423,6 +1466,11 @@ mod conventions {
         assert_eq!(
             sentence_count(&language("digit_marks = /\nstamp_marks = AM PM"), stamp),
             2
+        );
+        let header = "On 12/14/2001 10:15 AM, John Smith wrote: Hi.";
+        assert_eq!(
+            first_sentence(&language("digit_marks = /\nstamp_marks = AM PM"), header),
+            "On 12/14/2001 10:15 AM, John Smith wrote: Hi."
         );
         let reference = "He was born in 1805. [6] He died.";
         assert_eq!(

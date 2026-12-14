@@ -915,7 +915,7 @@ impl Splitter<'_> {
     }
 
     /// Whether the token ends the time stamp of a message, a date, a time and a mark of the half of the day, which is a
-    /// sentence whatever follows it: «Kay Mann 04/26/2001 07:17 AM Will you»
+    /// sentence whatever word follows it: «Kay Mann 04/26/2001 07:17 AM Will you», but «10:15 AM, John wrote»
     #[inline(never)]
     fn stamp(&self, index: usize) -> bool {
         let marks = &self.tables.conventions.stamp_marks;
@@ -932,6 +932,7 @@ impl Splitter<'_> {
             && marks.iter().any(|mark| mark == self.piece(index))
             && groups(self.piece(index - 1), &[':']) >= 2
             && groups(self.piece(index - 2), &['/', '.', '-']) == 3
+            && !matches!(self.piece(index + 1), "," | ";" | ":" | "-" | ")")
     }
 
     /// The same for a token that can end a sentence, which most tokens are not

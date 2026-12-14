@@ -4,8 +4,8 @@
 hyphens = split
 # «1990-1995» is a range of three tokens
 digit_ranges = split
-# but «345-9945» is a phone number of one token
-hyphen_phones = yes
+# but a phone number «345-9945» and a ZIP code «77042-2016» are one token
+hyphen_codes = yes
 roman_ranges = split
 # «?!» and «.?» are one token
 final_marks = mixed
@@ -33,6 +33,8 @@ final_abbreviations = written
 possessive_apostrophe = yes
 # An e-mail address may have a host without a domain, in capitals: «Rice@ENRON»
 local_hosts = yes
+# An address that an archive of mail masks is one token: «franz371...@gmail.com»
+masked_mail = yes
 # «#1» is a sign and a number, not a hashtag
 number_signs = yes
 # The extension of a file after a space is a token: «Rights 4-12 .doc»

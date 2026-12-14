@@ -268,6 +268,7 @@ impl Scanner<'_> {
                 Some('@') => true,
                 Some(next @ ('.' | '-' | '_' | '+' | '%')) => {
                     self.get(run + next.len_utf8()).is_some_and(is_word)
+                        || (next == '.' && self.masked(run))
                 }
                 _ => false,
             };
@@ -285,6 +286,7 @@ impl Scanner<'_> {
             let (labels, period) = self.chain;
             let end = match self.get(labels) {
                 Some('@') => self.email(labels).ok_or(labels),
+                Some('.') if self.masked(labels) => self.email(labels + 3).ok_or(labels),
                 _ if period.is_some_and(|period| period > index) => self.domain(index),
                 _ => Err(labels),
             };
@@ -516,6 +518,11 @@ impl Scanner<'_> {
                     .all(|c| c.is_ascii_uppercase() || c == '_'))
             .then_some(end)
         })
+    }
+
+    /// Whether «...@» at `at` masks the end of the local part of an e-mail address: «franz371...@gmail.com»
+    fn masked(&self, at: usize) -> bool {
+        self.tables.conventions.masked_mail && self.text[at..self.end].starts_with("...@")
     }
 
     /// A bare domain («example.ru», «Газета.ru») with its port and path, or a file name («robots.txt»);
@@ -884,7 +891,7 @@ impl Scanner<'_> {
             // A range «2-3», but not a chain of three groups or more: a phone number, an ISO date
             return conventions.digit_ranges
                 && chains[index] < 3
-                && !(conventions.hyphen_phones && left.len() == 3 && right.len() == 4);
+                && !(conventions.hyphen_codes && matches!(left.len(), 3 | 5) && right.len() == 4);
         }
         if is_roman(left) && is_roman(right) {
             return conventions.roman_ranges;
@@ -1116,10 +1123,13 @@ impl Scanner<'_> {
                 return true;
             }
             if matches!(character, '\'' | '\u{2019}') {
+                let next = self.start + at + character.len_utf8();
+                // The apostrophe of a year is in its number: «'90s»
+                if self.tables.conventions.digit_apostrophes && self.digits_end(next) - next == 2 {
+                    continue;
+                }
                 let before = last_base(&text[..at]).is_some_and(is_word);
-                let after = self
-                    .get(self.start + at + character.len_utf8())
-                    .is_some_and(is_word);
+                let after = self.get(next).is_some_and(is_word);
                 if !(before && after) {
                     return !before && after;
                 }

@@ -581,5 +581,10 @@ mod english {
         );
         // A number keeps its «'s» in one word, as do a word without a clitic and a possessive pronoun
         assert!(expanded("the 80's, its tail, Hi").is_empty());
+        // The apostrophe of a year opens no quotation
+        assert_eq!(
+            expanded("In '72 or ’73 the veterans’ attack"),
+            [vec!["veterans", "’"]]
+        );
     }
 }
