@@ -492,10 +492,10 @@ impl Segmenter {
     /// Description:
     ///     Tokens as tokenize gives them, their words, sentences as sentenize gives them,
     ///     paragraphs and their lines. A token holds one word, except where the language joins
-    ///     several in one token: Spanish "del" is "de" and "el"; a string of the list tokens stays
-    ///     one word. Outside verse, in a paragraph where some line goes on with a lowercase
-    ///     letter, a line that does not start a sentence is a wrap at the width of the page
-    ///     ("typeset"); other lines are breaks of the author
+    ///     several in one token: Spanish "del" is "de" and "el", English "don't" is "do" and
+    ///     "n't"; a string of the list tokens stays one word. Outside verse, in a paragraph where
+    ///     some line goes on with a lowercase letter, a line that does not start a sentence is a
+    ///     wrap at the width of the page ("typeset"); other lines are breaks of the author
     ///
     /// Arguments:
     ///     text (str): Text

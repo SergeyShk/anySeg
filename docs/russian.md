@@ -71,7 +71,7 @@ A hyphenated word is one token: «кто-то», «кое-как», «мини-�
 
 ### Numbers
 
-Decimal numbers, numbers with groups of digits separated by spaces, dates with dots, times, three or more groups of digits joined by hyphens, as in phone numbers, and a number with a percent sign and an ending - «20%-ный» - are one token each. A phone number written with spaces or brackets and a date with slashes split.
+Decimal numbers, also without their zero («.45»), numbers with groups of digits separated by spaces, dates with dots, times, three or more groups of digits joined by hyphens, as in phone numbers, and a number with a percent sign and an ending - «20%-ный» - are one token each. A phone number written with spaces or brackets and a date with slashes split.
 
 === "Code"
 

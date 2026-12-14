@@ -1349,10 +1349,20 @@ impl Splitter<'_> {
         };
         // In a paragraph with capitals only where the language allows it, right after the mark: «great. thank you», but
         // «"No!" she said», «(maybe?) and»
+        // Where the language starts sentences so, through an opening bracket glued to the word: «fragile! (like VERY»
+        let word = if self.tables.conventions.lowercase_starts
+            && self.piece(next) == "("
+            && next + 1 < self.tokens.len()
+            && self.attached(next + 1)
+        {
+            next + 1
+        } else {
+            next
+        };
         (!self.capitals(index) || (self.tables.conventions.lowercase_starts && next == index + 1))
             && !mark.contains('…')
             && !mark.contains("..")
-            && self.piece(next).starts_with(char::is_lowercase)
+            && self.piece(word).starts_with(char::is_lowercase)
             && !self.attached(next)
             && !(index > 0 && self.piece(index - 1) == "(")
             && !opened_inside()
@@ -3186,6 +3196,7 @@ mod english {
             &["The meeting is at 10:00 AM Monday."],
             &["We agreed.", "3. I expect one contract.", "4. Call me."],
             &["He was born in 1805. [6]", "He died in 1880. [7]"],
+            &["He was batting .265 with 11 homers."],
         ]);
     }
 
@@ -3196,6 +3207,11 @@ mod english {
             &["\"No!\" she said."],
             &["Is it (maybe?) the end?"],
             &["Yahoo! reported profits."],
+            &[
+                "It was very fragile!",
+                "(like VERY not in a good way) Is there any way to fix it?",
+            ],
+            &["We live on Main St. (near the park) now."],
         ]);
     }
 }

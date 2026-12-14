@@ -99,7 +99,7 @@ A hyphen between words is a token of its own, «well-known» is «well», «-»,
 
 ### Numbers
 
-One token each are numbers with commas between groups of three digits and a decimal point, times, ordinal numbers, decades and codes: «2,000», «1,500.50», «10:30», «1st», «80s», «'90s», «32A». A unit glued to a number is a token of its own: «7pm», «$3M», «5k», «10:30am». A number sign before a number is a token of its own, «#1», and a degree sign and the letter of the scale are two: «20°C».
+One token each are numbers with commas between groups of three digits and a decimal point, decimals without their zero, times, ordinal numbers, decades and codes: «2,000», «1,500.50», «.265», «10:30», «1st», «80s», «'90s», «32A». A unit glued to a number is a token of its own: «7pm», «$3M», «5k», «10:30am». A number sign before a number is a token of its own, «#1», and a degree sign and the letter of the scale are two: «20°C».
 
 === "Code"
 
@@ -151,7 +151,7 @@ A run of final marks is one token: «...», «?!», «!!». An emoticon and a ru
 
 ## Sentences { #sentences }
 
-A paragraph always starts a sentence. Inside it, a sentence ends at final marks - «.», «!», «?», «…» and their runs, with the closing quotes and brackets right after them - before a capital letter or a digit, maybe after an opening quote or a bracket. A lowercase word right after «.», «!» or «?» starts a sentence too, as chats and posts write: «hey. how are you?», «It would be great. thank you». After an ellipsis or a closing quote or bracket it goes on: «I waited... then I left», «"No!" she said».
+A paragraph always starts a sentence. Inside it, a sentence ends at final marks - «.», «!», «?», «…» and their runs, with the closing quotes and brackets right after them - before a capital letter or a digit, maybe after an opening quote or a bracket. A lowercase word right after «.», «!» or «?», or in a round bracket opened right after them, starts a sentence too, as chats and posts write: «hey. how are you?», «It would be great. thank you», «It was fragile! (like VERY) Is there a fix?». After an ellipsis or a closing quote or bracket it goes on: «I waited... then I left», «"No!" she said».
 
 === "Code"
 

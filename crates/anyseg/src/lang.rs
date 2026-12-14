@@ -123,8 +123,6 @@ pub(crate) struct Conventions {
     pub(crate) masked_mail: bool,
     /// A number after «#» is a sign and a number, not a hashtag: «#1»
     pub(crate) number_signs: bool,
-    /// The extension of a file after a space, with its period, is a token: «.doc»
-    pub(crate) file_extensions: bool,
     /// A lowercase word after a final mark starts a sentence in a paragraph with capital letters as well
     pub(crate) lowercase_starts: bool,
     /// A number with a period at the start of a sentence before a capital letter numbers a list item with no series
@@ -214,7 +212,6 @@ impl Default for Conventions {
             local_hosts: false,
             masked_mail: false,
             number_signs: false,
-            file_extensions: false,
             final_references: false,
             script: Script::default(),
             fold_marks: Vec::new(),
@@ -304,7 +301,6 @@ impl Conventions {
                 "local_hosts" => conventions.local_hosts = flag("yes", "no"),
                 "masked_mail" => conventions.masked_mail = flag("yes", "no"),
                 "number_signs" => conventions.number_signs = flag("yes", "no"),
-                "file_extensions" => conventions.file_extensions = flag("yes", "no"),
                 "lowercase_starts" => conventions.lowercase_starts = flag("yes", "no"),
                 "sentence_items" => conventions.sentence_items = flag("yes", "no"),
                 "digit_apostrophes" => conventions.digit_apostrophes = flag("yes", "no"),
@@ -1455,11 +1451,6 @@ mod conventions {
         assert_eq!(
             tokens_of("number_signs = yes", "#1 #one"),
             ["#", "1", "#one"]
-        );
-        assert_eq!(tokens_of("", "Rights .doc"), ["Rights", ".", "doc"]);
-        assert_eq!(
-            tokens_of("file_extensions = yes", "Rights .doc"),
-            ["Rights", ".doc"]
         );
         let stamp = "Kay Mann 04/26/2001 07:17 AM Will you come?";
         assert_eq!(sentence_count(&language("digit_marks = /"), stamp), 1);

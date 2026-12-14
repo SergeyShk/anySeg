@@ -66,7 +66,7 @@ A sentence per line, its line breaks turned into spaces, and a blank line betwee
 
 ### conllu
 
-CoNLL-U as [`to_conllu`](document.md#to_conllu) writes it: every file starts with `# newdoc`, every paragraph with `# newpar`, and the sentences are numbered through the whole output; the space after a token goes to MISC, and a [multiword token](spanish.md#multiword) has its line before the lines of its words.
+CoNLL-U as [`to_conllu`](document.md#to_conllu) writes it: every file starts with `# newdoc`, every paragraph with `# newpar`, and the sentences are numbered through the whole output; the space after a token goes to MISC, and a [multiword token](languages.md) has its line before the lines of its words.
 
 ``` bash
 echo "Ёж идёт.  Кот" | anyseg -l ru -f conllu

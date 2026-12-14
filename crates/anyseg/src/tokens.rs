@@ -319,6 +319,18 @@ impl Scanner<'_> {
                 self.out[first].start = index;
                 end
             }
+            // A decimal without its zero is one number: «.265», «$.04», «(.5)»
+            '.' if self.get(next).is_some_and(|c| c.is_ascii_digit())
+                && self.text[..index].chars().next_back().is_none_or(|c| {
+                    is_separator(c) || is_opening(c.encode_utf8(&mut [0; 4])) || c == '$'
+                }) =>
+            {
+                let first = self.out.len();
+                let run = self.number_run(next);
+                let end = self.compound(next, run);
+                self.out[first].start = index;
+                end
+            }
             // An apostrophe for the century of a year: «'90s», «'71»
             '\'' | '\u{2019}'
                 if self.tables.conventions.digit_apostrophes
@@ -820,7 +832,8 @@ impl Scanner<'_> {
             ':' if digits && piece.len() <= 2 && only(Joint::Colon) => {
                 let end = self.digits_end(next);
                 if end - next != 2
-                    || (self.get(end).is_some_and(is_word) && self.number_run(next) != end)
+                    || (self.get(end).is_some_and(is_word)
+                        && (self.tables.units.is_empty() || self.number_run(next) != end))
                 {
                     return None;
                 }
@@ -1035,7 +1048,9 @@ impl Scanner<'_> {
                 end + 1
             } else if digits {
                 self.percent_ending(end)
-            } else if self.text.as_bytes().get(end) == Some(&b'!') {
+            } else if self.text.as_bytes().get(end) == Some(&b'!')
+                && !self.tables.marked_names.is_empty()
+            {
                 self.marked_name(start, end)
             } else {
                 self.dotted_name(start, end)
@@ -1119,6 +1134,16 @@ impl Scanner<'_> {
     fn quote_open(&self, index: usize) -> bool {
         let text = &self.text[self.start..index];
         for (at, character) in text.char_indices().rev() {
+            // A line that ends a sentence ends the quotations of the paragraph before it, as a blank line does:
+            // «Give 'em hell.¶The players' bench»
+            if character == '\n'
+                && text[..at]
+                    .trim_end()
+                    .trim_end_matches(['"', '\'', '\u{2019}', '\u{201d}', ')'])
+                    .ends_with(['.', '!', '?', '\u{2026}'])
+            {
+                return false;
+            }
             if character == '\u{2018}' {
                 return true;
             }
@@ -1244,24 +1269,6 @@ impl Scanner<'_> {
         }
         capitalized
             || (before.chars().count() == 2 && before.chars().all(char::is_lowercase) && !period)
-    }
-
-    /// The end of the extension of a file alone after a space, with its period at `start`: «Rights 4-12 .doc»
-    #[cold]
-    fn extension(&self, start: usize) -> Option<usize> {
-        let next = start + 1;
-        let end = self.run(next);
-        (self.text[..start]
-            .chars()
-            .next_back()
-            .is_none_or(is_separator)
-            && self.get(next).is_some_and(char::is_alphabetic)
-            && self
-                .tables
-                .web_suffixes
-                .contains(&self.tables.key(&self.text[next..end]))
-            && !self.get(end).is_some_and(|c| c == '.' || is_word(c)))
-        .then_some(end)
     }
 
     /// The end of a name of the language with the exclamation mark that ends it: «Yahoo!»
@@ -1441,10 +1448,6 @@ impl Scanner<'_> {
         };
         let next = start + character.len_utf8();
         match character {
-            '.' if self.tables.conventions.file_extensions && self.extension(start).is_some() => {
-                let end = self.run(next);
-                self.push(start, end)
-            }
             '.' | '!' | '?' | '…' => {
                 let end = if self.tables.conventions.mixed_final_marks {
                     run_of(".!?…")
@@ -1855,6 +1858,12 @@ mod tests {
         assert_eq!(tokens("в 3 4 и 2 0001"), ["в", "3", "4", "и", "2", "0001"]);
     }
 
+    #[test]
+    fn decimals_without_zero() {
+        assert_eq!(tokens("Калибр .45 у него"), ["Калибр", ".45", "у", "него"]);
+        assert_eq!(tokens("(.5) $.04"), ["(", ".5", ")", "$", ".04"]);
+        assert_eq!(tokens("x.5 1..5"), ["x.", "5", "1", "..", "5"]);
+    }
     #[test]
     fn web() {
         assert_eq!(
@@ -2297,6 +2306,7 @@ mod spanish {
         assert_eq!(tokens("¿-5?"), ["¿", "-5", "?"]);
         assert_eq!(tokens("\u{feff}-5 grados"), ["-5", "grados"]);
         assert_eq!(tokens("a\u{200b}-5"), ["a", "-5"]);
+        assert_eq!(tokens("bateando .305 con"), ["bateando", ".305", "con"]);
     }
 
     #[test]
@@ -2439,6 +2449,11 @@ mod english {
             ),
             ("AT&T and/or", &["AT&T", "and", "/", "or"]),
             ("Yahoo! reported", &["Yahoo!", "reported"]),
+            // A line that ends a sentence closes no quotation for the lines after it
+            (
+                "Give 'em hell.\nThe players' bench",
+                &["Give", "'", "em", "hell", ".", "The", "players'", "bench"],
+            ),
         ]);
     }
 
@@ -2455,6 +2470,7 @@ mod english {
             ("the '90s and 80's", &["the", "'90s", "and", "80's"]),
             ("#1 #tag", &["#", "1", "#tag"]),
             ("20°C", &["20", "°", "C"]),
+            (".265 and $.04", &[".265", "and", "$", ".04"]),
         ]);
     }
 
@@ -2462,7 +2478,7 @@ mod english {
     fn web_and_mail() {
         each(&[
             ("<<File: a.doc>>", &["<<", "File", ":", "a.doc", ">>"]),
-            ("Rights 4-12 .doc", &["Rights", "4", "-", "12", ".doc"]),
+            ("bought it .It was", &["bought", "it", ".", "It", "was"]),
             ("Kay Mann@ENRON", &["Kay", "Mann@ENRON"]),
             ("mailto:kay@enron.com", &["mailto:kay@enron.com"]),
             ("in alt.animals.cat.", &["in", "alt.animals.cat", "."]),
