@@ -151,7 +151,7 @@ A run of final marks is one token: «...», «?!», «!!». An emoticon and a ru
 
 ## Sentences { #sentences }
 
-A paragraph always starts a sentence. Inside it, a sentence ends at final marks - «.», «!», «?», «…» and their runs, with the closing quotes and brackets right after them - before a capital letter or a digit, maybe after an opening quote or a bracket. A lowercase word right after «.», «!» or «?» starts a sentence too, as chats and posts write: «hey. how are you?», «It would be great. thank you». After an ellipsis or a closing quote or bracket it goes on: «I waited... then I left», «"No!" she said».
+A paragraph always starts a sentence. Inside it, a sentence ends at final marks - «.», «!», «?», «…» and their runs, with the closing quotes and brackets right after them - before a capital letter or a digit, maybe after an opening quote or a bracket. A lowercase word right after «.», «!» or «?», or in a round bracket opened right after them, starts a sentence too, as chats and posts write: «hey. how are you?», «It would be great. thank you», «It was fragile! (like VERY) Is there a fix?». After an ellipsis or a closing quote or bracket it goes on: «I waited... then I left», «"No!" she said».
 
 === "Code"
 
