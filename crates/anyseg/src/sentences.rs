@@ -7,7 +7,7 @@ use crate::Span;
 use crate::document::{Line, LineBreak};
 use crate::lang::{DigitGroups, Tables};
 use crate::layout::is_separator;
-use crate::tokens::{Exceptions, is_alpha, is_emoji, is_mark, is_word};
+use crate::tokens::{Exceptions, glyphs, is_alpha, is_emoji, is_mark, is_word};
 
 /// Marks that start a list item at the beginning of a line
 const BULLETS: &str = "-‐‒–—―−•·*▪◦‣●■►▸→✓✔";
@@ -178,7 +178,7 @@ fn is_abbreviation(piece: &str) -> bool {
         && piece[..piece.len() - 1]
             .chars()
             .next_back()
-            .is_some_and(|c| is_alpha(c) || is_mark(c))
+            .is_some_and(is_letter_part)
 }
 
 /// The first letter or digit of a line, past the quotes, dashes and bullets before it, is a capital letter; the
@@ -210,12 +210,26 @@ fn begins_upper(line: &str, sections: bool) -> bool {
         .is_some_and(char::is_uppercase)
 }
 
+/// A letter, or a combining mark of the letter before it
+fn is_letter_part(character: char) -> bool {
+    is_alpha(character) || is_mark(character)
+}
+
+/// The starts of the letters of a word from its end, a letter with its combining marks being one: «й» of two
+/// characters as of one
+fn letter_starts(word: &str) -> impl Iterator<Item = usize> {
+    word.char_indices()
+        .rev()
+        .filter(|&(_, character)| !is_mark(character))
+        .map(|(start, _)| start)
+}
+
 /// The last word of a line and its last two letters, or three after an ending of a grammatical form, unless it starts
-/// with a capital letter, as a name does
-fn ending<'a>(line: &'a str, weak: &[String]) -> Option<(&'a str, &'a str)> {
-    let line = line.trim_end_matches(|c| !is_alpha(c));
-    let word = line.rsplit(|c| !is_alpha(c)).next()?;
-    let mut starts = word.char_indices().rev().map(|(start, _)| start);
+/// with a capital letter, as a name does; the marks that the language drops at its end do not count: «тишина́»
+fn ending<'a>(line: &'a str, weak: &[String], marks: &[char]) -> Option<(&'a str, &'a str)> {
+    let line = line.trim_end_matches(|c| !is_letter_part(c) || marks.contains(&c));
+    let word = line.rsplit(|c| !is_letter_part(c)).next()?;
+    let mut starts = letter_starts(word);
     let two = starts.nth(1)?;
     let start = match starts.next() {
         Some(three) if weak.iter().any(|ending| ending == &word[two..]) => three,
@@ -227,17 +241,12 @@ fn ending<'a>(line: &'a str, weak: &[String]) -> Option<(&'a str, &'a str)> {
 
 /// The last two letters of a rhyme, which a grammatical form may share whatever comes before them
 fn last_two(end: &str) -> &str {
-    let start = end
-        .char_indices()
-        .rev()
-        .nth(1)
-        .map_or(0, |(start, _)| start);
-    &end[start..]
+    &end[letter_starts(end).nth(1).unwrap_or(0)..]
 }
 
 /// The last word of a line in lowercase, if the line ends with a word
 fn last_lowercase_word(line: &str) -> Option<&str> {
-    let word = line.rsplit(|c: char| !is_alpha(c)).next()?;
+    let word = line.rsplit(|c: char| !is_letter_part(c)).next()?;
     word.starts_with(char::is_lowercase).then_some(word)
 }
 
@@ -311,7 +320,7 @@ const LINE_EDGE: usize = 16;
 pub(crate) struct KnownLine {
     /// The line, or its first and last LINE_EDGE bytes with a space between them
     text: String,
-    /// Its length in characters, and whether it has lowercase and capital letters
+    /// Its length in characters without combining marks, and whether it has lowercase and capital letters
     chars: usize,
     lowercase: bool,
     capitals: bool,
@@ -334,7 +343,7 @@ impl KnownLine {
         };
         KnownLine {
             text,
-            chars: line.chars().count(),
+            chars: glyphs(line),
             lowercase: line.contains(char::is_lowercase),
             capitals: line.contains(char::is_uppercase),
         }
@@ -633,7 +642,10 @@ impl Splitter<'_> {
         let own = self.lines.len();
         let count = known + own + self.around.after.len();
         let text = |line: usize| self.line_text(line);
-        let weak = &self.tables.conventions.weak_rhymes;
+        let (weak, marks) = (
+            &self.tables.conventions.weak_rhymes,
+            &self.tables.conventions.fold_marks,
+        );
         let long = self.long();
         if !long {
             // The window is the paragraph: one reading for all its line breaks
@@ -644,7 +656,9 @@ impl Splitter<'_> {
                 typeset |= wraps_into(before, after);
             }
             if !verse && !typeset {
-                let ends: Vec<_> = (0..count).map(|line| ending(text(line), weak)).collect();
+                let ends: Vec<_> = (0..count)
+                    .map(|line| ending(text(line), weak, marks))
+                    .collect();
                 verse = self.rhymes(&ends, 0..count);
             }
             self.whole = Some(Lines {
@@ -684,7 +698,11 @@ impl Splitter<'_> {
             let typeset = lower[pairs.end] > lower[pairs.start];
             if !verse && !typeset {
                 let rhymed = ends.get_or_insert_with(|| {
-                    Rhymed::new((0..count).map(|line| ending(text(line), weak)).collect())
+                    Rhymed::new(
+                        (0..count)
+                            .map(|line| ending(text(line), weak, marks))
+                            .collect(),
+                    )
                 });
                 // Fewer than half of the lines of the window rhyme in the paragraph: fewer do in the window
                 verse = (rhymed.rhymed[lines.end] - rhymed.rhymed[lines.start]) * 2 >= lines.len()
@@ -741,12 +759,12 @@ impl Splitter<'_> {
         )
     }
 
-    /// Its length in characters
+    /// Its length in characters without combining marks
     fn length(&self, line: usize) -> usize {
         self.around
             .before
             .get(line)
-            .map_or_else(|| self.line_text(line).chars().count(), |known| known.chars)
+            .map_or_else(|| glyphs(self.line_text(line)), |known| known.chars)
     }
 
     /// What the lines around the line break after `line` tell of the paragraph
@@ -1011,7 +1029,7 @@ impl Splitter<'_> {
                     // unlike «школа им. Пушкина»; in brackets and before quotes it refers to a title: «(см. Как работать)»
                     || (!piece.contains(char::is_uppercase)
                         && (self.tables.conventions.abbreviations_before_openers
-                            || piece.chars().count() == 2)
+                            || glyphs(piece) == 2)
                         && self.piece(last + 1).starts_with(is_alpha)
                         && self.opener(last + 1)
                         && !self.open_after(index, last)))
@@ -1335,7 +1353,7 @@ impl Splitter<'_> {
     fn not_initial(&self, index: usize, next: usize) -> bool {
         let opener = || self.opener(next);
         let piece = self.piece(index);
-        let mut chars = piece.chars();
+        let mut chars = piece.chars().filter(|&character| !is_mark(character));
         let (Some(letter), Some('.'), None) = (chars.next(), chars.next(), chars.next()) else {
             // Capitals with periods inside end a sentence before such a word as well: «Argentinas S.A. En 2001»
             return index > self.sentence
@@ -1349,8 +1367,7 @@ impl Splitter<'_> {
             .take(2)
             .find_map(|span| span.slice(self.text).chars().find(|&c| is_alpha(c)));
         let previous = index.checked_sub(1).map(|position| self.piece(position));
-        let initials =
-            previous.is_some_and(|piece| is_abbreviation(piece) && piece.chars().count() == 2);
+        let initials = previous.is_some_and(|piece| is_abbreviation(piece) && glyphs(piece) == 2);
         (!initials && !script.contains(letter) && capital.is_some_and(|c| script.contains(c)))
             || (!initials
                 && index > self.sentence
@@ -1552,8 +1569,12 @@ impl Splitter<'_> {
         let flags = self.lines_at(line);
         let verse = flags.verse && (!flags.cased || before.contains(char::is_lowercase));
         // A heading ends with no preposition, article or title of `line_continuations`: the line goes on
-        let goes_on = last_lowercase_word(before)
-            .is_some_and(|word| self.tables.line_continuations.contains(word));
+        let goes_on = || {
+            let continuations = &self.tables.line_continuations;
+            !continuations.is_empty()
+                && last_lowercase_word(before)
+                    .is_some_and(|word| continuations.contains(&self.tables.key(word)))
+        };
         // In verse a line of one letter is a word, «Я», unless it is a Roman number, «V», «L»
         let word = flags.verse
             && before.chars().nth(1).is_none()
@@ -1562,9 +1583,9 @@ impl Splitter<'_> {
         !verse
             && !flags.typeset
             && ends_open(before)
-            && !goes_on
             && !word
             && begins_upper(next, self.tables.conventions.section_headings)
+            && !goes_on()
     }
 
     /// Whether a line break without a sentence boundary is a wrap at the width of the page: outside verse, the next
@@ -2091,6 +2112,49 @@ mod tests {
             tokens("болг. слово, оч. рад"),
             ["болг.", "слово", ",", "оч.", "рад"]
         );
+    }
+
+    #[test]
+    fn decomposed_letters() {
+        use unicode_normalization::UnicodeNormalization;
+        // A letter with its combining marks is one: a decomposed «й» neither lengthens a line of a stanza in metre nor
+        // ends the word before «-с», and «Ё.» is a single letter; a stress mark at the end of a rhyme does not count
+        for (text, parts) in [
+            (
+                "Над ре́чкой ти́хой тишина́\nЛуна́ гляди́т в окно́ без сна\nШуме́ла ро́ща у пруда́\nИ ти́хо пла́кала вода́.",
+                [
+                    "Над ре́чкой ти́хой тишина́\nЛуна́ гляди́т в окно́ без сна\nШуме́ла ро́ща у пруда́\nИ ти́хо пла́кала вода́.",
+                ]
+                .as_slice(),
+            ),
+            (
+                "Пишите в этом слове букву Ё. Это важно.",
+                &["Пишите в этом слове букву Ё.", "Это важно."],
+            ),
+            (
+                "В ночь молчаливую чудесен\nМне предстоит твой светлый лик.\nОчарованья старых песен\nОбъемлют душу в этот миг.",
+                [
+                    "В ночь молчаливую чудесен\nМне предстоит твой светлый лик.",
+                    "Очарованья старых песен\nОбъемлют душу в этот миг.",
+                ]
+                .as_slice(),
+            ),
+            (
+                "Хлам по части переписки любовной-с. Всего вернее в печь.",
+                &[
+                    "Хлам по части переписки любовной-с.",
+                    "Всего вернее в печь.",
+                ],
+            ),
+        ] {
+            for form in [text.nfc().collect::<String>(), text.nfd().collect()] {
+                let found: Vec<String> = sentences(&form)
+                    .iter()
+                    .map(|part| part.nfc().collect())
+                    .collect();
+                assert_eq!(found, parts);
+            }
+        }
     }
 
     #[test]
@@ -2838,6 +2902,48 @@ mod spanish {
         whole("General J. Las Heras llegó.");
         whole("El matemático A.M. Turing murió.");
         whole("Vino D.C. Smith ayer.");
+    }
+
+    #[test]
+    fn decomposed_letters() {
+        use unicode_normalization::UnicodeNormalization;
+        // A letter with its combining marks is one: a decomposed «á» neither cuts a rhyme nor hides a word of
+        // `line_continuations` or of `written_abbreviations`, and «é.» is a single letter
+        for (text, parts) in [
+            (
+                "Late despacio el corazón\nY en la noche sin razón\nLas estrellas ya se irán\nY los sueños volverán.",
+                ["Late despacio el corazón\nY en la noche sin razón\nLas estrellas ya se irán\nY los sueños volverán."]
+                    .as_slice(),
+            ),
+            (
+                "La palabra lleva tilde en la é. Por eso se pronuncia así.",
+                &["La palabra lleva tilde en la é.", "Por eso se pronuncia así."],
+            ),
+            (
+                "Reunidos de una parte DÑA. María López y de otra D. Juan Pérez.",
+                &["Reunidos de una parte DÑA. María López y de otra D. Juan Pérez."],
+            ),
+            (
+                "Mi pobre alma pálida\nEra un crisálida.\nLuego mariposa\nDe color de rosa.",
+                [
+                    "Mi pobre alma pálida\nEra un crisálida.",
+                    "Luego mariposa\nDe color de rosa.",
+                ]
+                .as_slice(),
+            ),
+            (
+                "—¿Es por tu marido?—preguntó\nMiguel, fingiendo.",
+                &["—¿Es por tu marido?—preguntó\nMiguel, fingiendo."],
+            ),
+        ] {
+            for form in [text.nfc().collect::<String>(), text.nfd().collect()] {
+                let found: Vec<String> = sentences(&form)
+                    .iter()
+                    .map(|part| part.nfc().collect())
+                    .collect();
+                assert_eq!(found, parts);
+            }
+        }
     }
 
     #[test]
