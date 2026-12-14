@@ -198,7 +198,7 @@ Other abbreviations and initials do not end a sentence: «Mr. Smith», «J. R. R
 
 ### Mail and posts { #mail }
 
-The time stamp of a message - a date, a time and «AM» or «PM» - is a sentence of its own before a word, as in the headers of mail that a text joins in one line; before a comma or a colon it goes on: «On 12/14/2001 10:15 AM, John wrote». A reference in square brackets after the final marks stays in their sentence: «born in 1805. [6]». An emoticon or an emoji stays in the sentence before it, and a mention after final marks starts a sentence.
+The time stamp of a message - a date, a time and «AM» or «PM» - ends a sentence before a word, as in the headers of mail that a text joins in one line; before a comma or a colon it goes on: «On 12/14/2001 10:15 AM, John wrote». A reference in square brackets after the final marks stays in their sentence: «born in 1805. [6]». An emoticon or an emoji stays in the sentence before it, and a mention after final marks starts a sentence.
 
 === "Code"
 
