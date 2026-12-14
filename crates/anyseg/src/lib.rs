@@ -300,8 +300,8 @@ impl Segmenter {
     /// begins: outside verse, in a paragraph where some line goes on with a lowercase letter, a
     /// line that does not start a sentence is a wrap at the width of the page; other lines are
     /// breaks of the author. A token holds one word, except where the language joins several in
-    /// one token: Spanish «del» is «de» and «el». A string given to
-    /// [`with_tokens`](Self::with_tokens) stays one word
+    /// one token: Spanish «del» is «de» and «el», English «don't» is «do» and «n't». A string given
+    /// to [`with_tokens`](Self::with_tokens) stays one word
     pub fn segment(&self, text: &str) -> Document {
         self.segment_string(text.to_owned())
     }

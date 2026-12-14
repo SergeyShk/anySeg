@@ -1,5 +1,6 @@
-"""Check of the installed package before publishing: segmentation, positions, threads, pickle, a stream and its
-CoNLL-U, a document with other words and sentences, a part of a document, CoNLL-U with an error, and the command
+"""Check of the installed package before publishing: segmentation of every language, decomposed letters, positions,
+threads, pickle, a stream and its CoNLL-U, a document with other words and sentences, a part of a document, CoNLL-U
+with an error, and the command
 
 Run: `python scripts/smoke.py [version]`; from the `scripts` directory Python imports the installed
 package, not the sources of the repository.
@@ -10,6 +11,7 @@ import pickle
 import subprocess
 import sys
 import sysconfig
+import unicodedata
 
 import anyseg
 from anyseg import Segmenter, sentenize, tokenize
@@ -42,6 +44,24 @@ command = subprocess.run(
     check=True,
 )
 assert "2-3\tdel\t" in command.stdout, command
+english = "Mr. Lee didn't come. It's Ann's."
+assert [span.text for span in sentenize(english, lang="en")] == [
+    "Mr. Lee didn't come.",
+    "It's Ann's.",
+]
+words = [word.form for word in Segmenter("en").segment(english).words]
+assert words == ["Mr.", "Lee", "did", "n't", "come", ".", "It", "'s", "Ann", "'s", "."], words
+command = subprocess.run(
+    [sys.executable, "-m", "anyseg", "-l", "en", "-f", "conllu"],
+    input="I can't go\n",
+    capture_output=True,
+    encoding="utf-8",
+    check=True,
+)
+assert "2-3\tcan't\t" in command.stdout, command
+# A letter with its combining marks is one letter: a decomposed «Ё.» ends a sentence as the composed one
+decomposed = unicodedata.normalize("NFD", "Пишите букву Ё. Это важно.")
+assert len(sentenize(decomposed, lang="ru")) == 2, decomposed
 # A paragraph without blank lines longer than 256 KiB comes in pieces of whole sentences, and its
 # lines are read by the lines around them: only the lines next to the lowercase one are wrapped
 long = "Кот спит\nЁж идёт\n" * 12000 + "Мама мыла\nраму.\n"
