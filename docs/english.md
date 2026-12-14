@@ -241,7 +241,7 @@ A paragraph is the part of the text between blank lines (or the paragraph separa
 === "Code"
 
     ``` python
-    [span.text for span in segmenter.sentenize("Chapter 1\nIntroduction\nThis is the text. It is short.")]
+    [span.text for span in segmenter.sentenize("Chapter 1\nIntroduction\nThe text. It is short.")]
     [span.text for span in segmenter.sentenize("Shopping:\n- bread\n-2 eggs\n1) milk\n✅ fruit")]
     verse = "Twinkle, twinkle, little star,\nHow I wonder what you are!\nUp above the world so high,\nLike a diamond in the sky."
     [span.text for span in segmenter.sentenize(verse)]
@@ -250,7 +250,7 @@ A paragraph is the part of the text between blank lines (or the paragraph separa
 === "Result"
 
     ```
-    ['Chapter 1', 'Introduction', 'This is the text.', 'It is short.']
+    ['Chapter 1', 'Introduction', 'The text.', 'It is short.']
     ['Shopping:', '- bread', '-2 eggs', '1) milk', '✅ fruit']
     ['Twinkle, twinkle, little star,\nHow I wonder what you are!', 'Up above the world so high,\nLike a diamond in the sky.']
     ```
