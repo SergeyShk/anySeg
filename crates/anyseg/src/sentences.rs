@@ -225,9 +225,9 @@ fn letter_starts(word: &str) -> impl Iterator<Item = usize> {
 }
 
 /// The last word of a line and its last two letters, or three after an ending of a grammatical form, unless it starts
-/// with a capital letter, as a name does
-fn ending<'a>(line: &'a str, weak: &[String]) -> Option<(&'a str, &'a str)> {
-    let line = line.trim_end_matches(|c| !is_letter_part(c));
+/// with a capital letter, as a name does; the marks that the language drops at its end do not count: «тишина́»
+fn ending<'a>(line: &'a str, weak: &[String], marks: &[char]) -> Option<(&'a str, &'a str)> {
+    let line = line.trim_end_matches(|c| !is_letter_part(c) || marks.contains(&c));
     let word = line.rsplit(|c| !is_letter_part(c)).next()?;
     let mut starts = letter_starts(word);
     let two = starts.nth(1)?;
@@ -642,7 +642,10 @@ impl Splitter<'_> {
         let own = self.lines.len();
         let count = known + own + self.around.after.len();
         let text = |line: usize| self.line_text(line);
-        let weak = &self.tables.conventions.weak_rhymes;
+        let (weak, marks) = (
+            &self.tables.conventions.weak_rhymes,
+            &self.tables.conventions.fold_marks,
+        );
         let long = self.long();
         if !long {
             // The window is the paragraph: one reading for all its line breaks
@@ -653,7 +656,9 @@ impl Splitter<'_> {
                 typeset |= wraps_into(before, after);
             }
             if !verse && !typeset {
-                let ends: Vec<_> = (0..count).map(|line| ending(text(line), weak)).collect();
+                let ends: Vec<_> = (0..count)
+                    .map(|line| ending(text(line), weak, marks))
+                    .collect();
                 verse = self.rhymes(&ends, 0..count);
             }
             self.whole = Some(Lines {
@@ -693,7 +698,11 @@ impl Splitter<'_> {
             let typeset = lower[pairs.end] > lower[pairs.start];
             if !verse && !typeset {
                 let rhymed = ends.get_or_insert_with(|| {
-                    Rhymed::new((0..count).map(|line| ending(text(line), weak)).collect())
+                    Rhymed::new(
+                        (0..count)
+                            .map(|line| ending(text(line), weak, marks))
+                            .collect(),
+                    )
                 });
                 // Fewer than half of the lines of the window rhyme in the paragraph: fewer do in the window
                 verse = (rhymed.rhymed[lines.end] - rhymed.rhymed[lines.start]) * 2 >= lines.len()
@@ -1020,7 +1029,7 @@ impl Splitter<'_> {
                     // unlike «школа им. Пушкина»; in brackets and before quotes it refers to a title: «(см. Как работать)»
                     || (!piece.contains(char::is_uppercase)
                         && (self.tables.conventions.abbreviations_before_openers
-                            || piece.chars().count() == 2)
+                            || glyphs(piece) == 2)
                         && self.piece(last + 1).starts_with(is_alpha)
                         && self.opener(last + 1)
                         && !self.open_after(index, last)))
@@ -1344,7 +1353,7 @@ impl Splitter<'_> {
     fn not_initial(&self, index: usize, next: usize) -> bool {
         let opener = || self.opener(next);
         let piece = self.piece(index);
-        let mut chars = piece.chars();
+        let mut chars = piece.chars().filter(|&character| !is_mark(character));
         let (Some(letter), Some('.'), None) = (chars.next(), chars.next(), chars.next()) else {
             // Capitals with periods inside end a sentence before such a word as well: «Argentinas S.A. En 2001»
             return index > self.sentence
@@ -1358,8 +1367,7 @@ impl Splitter<'_> {
             .take(2)
             .find_map(|span| span.slice(self.text).chars().find(|&c| is_alpha(c)));
         let previous = index.checked_sub(1).map(|position| self.piece(position));
-        let initials =
-            previous.is_some_and(|piece| is_abbreviation(piece) && piece.chars().count() == 2);
+        let initials = previous.is_some_and(|piece| is_abbreviation(piece) && glyphs(piece) == 2);
         (!initials && !script.contains(letter) && capital.is_some_and(|c| script.contains(c)))
             || (!initials
                 && index > self.sentence
@@ -2110,8 +2118,19 @@ mod tests {
     fn decomposed_letters() {
         use unicode_normalization::UnicodeNormalization;
         // A letter with its combining marks is one: a decomposed «й» neither lengthens a line of a stanza in metre nor
-        // ends the word before «-с»
+        // ends the word before «-с», and «Ё.» is a single letter; a stress mark at the end of a rhyme does not count
         for (text, parts) in [
+            (
+                "Над ре́чкой ти́хой тишина́\nЛуна́ гляди́т в окно́ без сна\nШуме́ла ро́ща у пруда́\nИ ти́хо пла́кала вода́.",
+                [
+                    "Над ре́чкой ти́хой тишина́\nЛуна́ гляди́т в окно́ без сна\nШуме́ла ро́ща у пруда́\nИ ти́хо пла́кала вода́.",
+                ]
+                .as_slice(),
+            ),
+            (
+                "Пишите в этом слове букву Ё. Это важно.",
+                &["Пишите в этом слове букву Ё.", "Это важно."],
+            ),
             (
                 "В ночь молчаливую чудесен\nМне предстоит твой светлый лик.\nОчарованья старых песен\nОбъемлют душу в этот миг.",
                 [
@@ -2889,8 +2908,21 @@ mod spanish {
     fn decomposed_letters() {
         use unicode_normalization::UnicodeNormalization;
         // A letter with its combining marks is one: a decomposed «á» neither cuts a rhyme nor hides a word of
-        // `line_continuations`
+        // `line_continuations` or of `written_abbreviations`, and «é.» is a single letter
         for (text, parts) in [
+            (
+                "Late despacio el corazón\nY en la noche sin razón\nLas estrellas ya se irán\nY los sueños volverán.",
+                ["Late despacio el corazón\nY en la noche sin razón\nLas estrellas ya se irán\nY los sueños volverán."]
+                    .as_slice(),
+            ),
+            (
+                "La palabra lleva tilde en la é. Por eso se pronuncia así.",
+                &["La palabra lleva tilde en la é.", "Por eso se pronuncia así."],
+            ),
+            (
+                "Reunidos de una parte DÑA. María López y de otra D. Juan Pérez.",
+                &["Reunidos de una parte DÑA. María López y de otra D. Juan Pérez."],
+            ),
             (
                 "Mi pobre alma pálida\nEra un crisálida.\nLuego mariposa\nDe color de rosa.",
                 [

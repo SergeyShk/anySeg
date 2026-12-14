@@ -115,7 +115,7 @@ pub(crate) struct Conventions {
     pub(crate) phone_digits: Option<(usize, usize)>,
     pub(crate) script: Script,
     /// Marks that are not part of a word in the lists, after canonical decomposition
-    fold_marks: Vec<char>,
+    pub(crate) fold_marks: Vec<char>,
     /// Letters that make one token with a degree sign
     pub(crate) degree_letters: String,
     /// Marks that a verb loses when enclitics join it, after canonical decomposition
@@ -611,8 +611,9 @@ impl Tables {
             enclitic_exceptions: list(files.enclitic_exceptions),
             abbreviations: list(files.abbreviations),
             not_abbreviations: list(files.not_abbreviations),
+            // As written, in the composed and the decomposed forms: «DÑA»
             written_abbreviations: lines(files.written_abbreviations)
-                .map(str::to_owned)
+                .flat_map(|line| [line.to_owned(), line.nfd().collect()])
                 .collect(),
             digit_abbreviations: list(files.digit_abbreviations),
             not_final_abbreviations: list(files.not_final_abbreviations),
