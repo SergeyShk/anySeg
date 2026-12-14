@@ -1,6 +1,6 @@
 # Languages
 
-`Segmenter(lang)` takes the ISO 639-1 code of a language: `"ru"`, `"es"` or `"en"`. The rules are the same for every language: paragraphs and lines, final marks, numbers, the web, emoticons and emoji, list items and verse. A language brings its lists - abbreviations, the words that end a sentence, the parts of multiword tokens - and the conventions of its largest treebank of [Universal Dependencies](https://universaldependencies.org/) where the guidelines leave a choice.
+`Segmenter(lang)` takes the ISO 639-1 code of a language: `"ru"`, `"es"` or `"en"`. The rules are the same for every language: paragraphs and lines, final marks, numbers, the web, emoticons and emoji, list items and verse. A language brings its lists - abbreviations, the words that end a sentence, the parts of multiword tokens - and the conventions of one treebank of [Universal Dependencies](https://universaldependencies.org/), named in the table, where the guidelines leave a choice.
 
 | Language | Code | Treebank | Multiword tokens | Hyphenated words |
 | :-- | :-- | :-- | :-- | :-- |

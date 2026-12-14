@@ -231,7 +231,9 @@ From Rust, as for Russian; anyseg builds the words of the multiword tokens as it
 
 ### Tokens
 
-F1 of the CoNLL 2018 script. NLTK, spaCy, syntok, segtok, sacremoses and blingfire split «don't» into the tokens «do» and «n't», as the Penn Treebank does, where UD has one token of two words: their tokens lose points that their words keep.
+F1 of the CoNLL 2018 script. NLTK, spaCy, syntok and blingfire split «don't» into the tokens «do» and «n't», as the Penn Treebank does, where UD has one token of two words: their tokens lose points that their words keep. segtok and ICU keep «don't» in one token without its words, and sacremoses splits it into «don» and «'t».
+
+PUD makes a clitic with a typographic apostrophe - «’s», «n’t», «’m», «’re», «’ve», «’d» - a token of its own, unlike the same clitic with a straight apostrophe and unlike EWT and GUM, where it is a word of the token before it; its 44 such clitics count against the tools that keep them in that token.
 
 | Tool | EWT | GUM | PUD |
 | :-- | --: | --: | --: |
@@ -250,7 +252,7 @@ The Rust crates unicode-segmentation 1.13.3 and icu_segmenter 2.4.0 give the sam
 
 ### Words
 
-F1 of the CoNLL 2018 script on the words of the treebank, where «don't» is «do» and «n't» and «John's» is «John» and «'s». PUD keeps «’s» with a typographic apostrophe in one word, unlike its «'s» and the other treebanks, and counts the 44 of them against the tools that split it.
+F1 of the CoNLL 2018 script on the words of the treebank, where «don't» is «do» and «n't» and «John's» is «John» and «'s».
 
 | Tool | EWT | GUM | PUD |
 | :-- | --: | --: | --: |

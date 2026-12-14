@@ -1,6 +1,6 @@
 # English
 
-`Segmenter("en")` splits English text by the [Universal Dependencies](https://universaldependencies.org/) guidelines and, where they are silent, by the conventions of the largest English treebank, [EWT](https://github.com/UniversalDependencies/UD_English-EWT): blogs, reviews, newsgroups, answers and e-mail. Where the treebanks disagree, the rule follows EWT.
+`Segmenter("en")` splits English text by the [Universal Dependencies](https://universaldependencies.org/) guidelines and, where they are silent, by the conventions of [EWT](https://github.com/UniversalDependencies/UD_English-EWT), the English Web Treebank of blogs, reviews, newsgroups, answers and e-mail. Where the treebanks disagree, the rule follows EWT.
 
 ## Tokens { #tokens }
 
@@ -175,7 +175,7 @@ A paragraph always starts a sentence. Inside it, a sentence ends at final marks 
 An abbreviation ends a sentence before a capital letter in these cases:
 
 *   the language lists it as one that usually stands at the end: «etc.», «et al.», «Inc.», «Corp.», «Co.», «Ltd.», «Jr.», «a.m.», «p.m.»;
-*   it follows a number, as a unit does: «He lifted 10 lbs. Then»;
+*   it follows a number, as a unit does, unless it is a title or a word of a reference - «Mr.», «Dr.», «St.», «Ch.», «Vol.»: «He lifted 10 lbs. Then», but «In 2005 Mr. Smith»;
 *   capitals with periods stand before a word that seldom follows them: «She lives in the U.S. The rent», but «The U.S. Army».
 
 Other abbreviations and initials do not end a sentence: «Mr. Smith», «J. R. R. Tolkien».
