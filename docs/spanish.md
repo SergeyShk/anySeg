@@ -108,7 +108,7 @@ A hyphenated word and a range are one token: «franco-alemán», «1990-1995», 
 
 ### Numbers
 
-One token each are decimal numbers with a comma, groups of three digits with points or, as in Mexico and Central America, with commas and a decimal point, times, three or more groups of digits joined by hyphens, as in phone numbers, and ordinal numbers with their ending or a degree sign. A minus before a digit is in the number after a space or an opening mark. Digits separated by spaces and a percent sign are tokens of their own.
+One token each are decimal numbers with a comma, decimals without their zero («.305»), groups of three digits with points or, as in Mexico and Central America, with commas and a decimal point, times, three or more groups of digits joined by hyphens, as in phone numbers, and ordinal numbers with their ending or a degree sign. A minus before a digit is in the number after a space or an opening mark. Digits separated by spaces and a percent sign are tokens of their own.
 
 === "Code"
 

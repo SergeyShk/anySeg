@@ -3186,6 +3186,7 @@ mod english {
             &["The meeting is at 10:00 AM Monday."],
             &["We agreed.", "3. I expect one contract.", "4. Call me."],
             &["He was born in 1805. [6]", "He died in 1880. [7]"],
+            &["He was batting .265 with 11 homers."],
         ]);
     }
 

@@ -99,7 +99,7 @@ A hyphen between words is a token of its own, «well-known» is «well», «-»,
 
 ### Numbers
 
-One token each are numbers with commas between groups of three digits and a decimal point, times, ordinal numbers, decades and codes: «2,000», «1,500.50», «10:30», «1st», «80s», «'90s», «32A». A unit glued to a number is a token of its own: «7pm», «$3M», «5k», «10:30am». A number sign before a number is a token of its own, «#1», and a degree sign and the letter of the scale are two: «20°C».
+One token each are numbers with commas between groups of three digits and a decimal point, decimals without their zero, times, ordinal numbers, decades and codes: «2,000», «1,500.50», «.265», «10:30», «1st», «80s», «'90s», «32A». A unit glued to a number is a token of its own: «7pm», «$3M», «5k», «10:30am». A number sign before a number is a token of its own, «#1», and a degree sign and the letter of the scale are two: «20°C».
 
 === "Code"
 

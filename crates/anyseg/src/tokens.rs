@@ -319,6 +319,18 @@ impl Scanner<'_> {
                 self.out[first].start = index;
                 end
             }
+            // A decimal without its zero is one number: «.265», «$.04», «(.5)»
+            '.' if self.get(next).is_some_and(|c| c.is_ascii_digit())
+                && self.text[..index].chars().next_back().is_none_or(|c| {
+                    is_separator(c) || is_opening(c.encode_utf8(&mut [0; 4])) || c == '$'
+                }) =>
+            {
+                let first = self.out.len();
+                let run = self.number_run(next);
+                let end = self.compound(next, run);
+                self.out[first].start = index;
+                end
+            }
             // An apostrophe for the century of a year: «'90s», «'71»
             '\'' | '\u{2019}'
                 if self.tables.conventions.digit_apostrophes
@@ -1869,6 +1881,12 @@ mod tests {
     }
 
     #[test]
+    fn decimals_without_zero() {
+        assert_eq!(tokens("Калибр .45 у него"), ["Калибр", ".45", "у", "него"]);
+        assert_eq!(tokens("(.5) $.04"), ["(", ".5", ")", "$", ".04"]);
+        assert_eq!(tokens("x.5 1..5"), ["x.", "5", "1", "..", "5"]);
+    }
+    #[test]
     fn web() {
         assert_eq!(
             tokens(
@@ -2310,6 +2328,7 @@ mod spanish {
         assert_eq!(tokens("¿-5?"), ["¿", "-5", "?"]);
         assert_eq!(tokens("\u{feff}-5 grados"), ["-5", "grados"]);
         assert_eq!(tokens("a\u{200b}-5"), ["a", "-5"]);
+        assert_eq!(tokens("bateando .305 con"), ["bateando", ".305", "con"]);
     }
 
     #[test]
@@ -2473,6 +2492,7 @@ mod english {
             ("the '90s and 80's", &["the", "'90s", "and", "80's"]),
             ("#1 #tag", &["#", "1", "#tag"]),
             ("20°C", &["20", "°", "C"]),
+            (".265 and $.04", &[".265", "and", "$", ".04"]),
         ]);
     }
 
