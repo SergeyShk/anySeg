@@ -37,8 +37,6 @@ local_hosts = yes
 masked_mail = yes
 # «#1» is a sign and a number, not a hashtag
 number_signs = yes
-# The extension of a file after a space is a token: «Rights 4-12 .doc»
-file_extensions = yes
 # A date, a time and «AM» or «PM» are the time stamp of a message, a sentence of its own: «Kay Mann 04/26/2001 07:17 AM
 # Will you»
 stamp_marks = AM PM

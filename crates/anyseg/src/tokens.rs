@@ -1271,24 +1271,6 @@ impl Scanner<'_> {
             || (before.chars().count() == 2 && before.chars().all(char::is_lowercase) && !period)
     }
 
-    /// The end of the extension of a file alone after a space, with its period at `start`: «Rights 4-12 .doc»
-    #[cold]
-    fn extension(&self, start: usize) -> Option<usize> {
-        let next = start + 1;
-        let end = self.run(next);
-        (self.text[..start]
-            .chars()
-            .next_back()
-            .is_none_or(is_separator)
-            && self.get(next).is_some_and(char::is_alphabetic)
-            && self
-                .tables
-                .web_suffixes
-                .contains(&self.tables.key(&self.text[next..end]))
-            && !self.get(end).is_some_and(|c| c == '.' || is_word(c)))
-        .then_some(end)
-    }
-
     /// The end of a name of the language with the exclamation mark that ends it: «Yahoo!»
     #[cold]
     fn marked_name(&self, start: usize, end: usize) -> usize {
@@ -1466,10 +1448,6 @@ impl Scanner<'_> {
         };
         let next = start + character.len_utf8();
         match character {
-            '.' if self.tables.conventions.file_extensions && self.extension(start).is_some() => {
-                let end = self.run(next);
-                self.push(start, end)
-            }
             '.' | '!' | '?' | '…' => {
                 let end = if self.tables.conventions.mixed_final_marks {
                     run_of(".!?…")
@@ -2500,7 +2478,7 @@ mod english {
     fn web_and_mail() {
         each(&[
             ("<<File: a.doc>>", &["<<", "File", ":", "a.doc", ">>"]),
-            ("Rights 4-12 .doc", &["Rights", "4", "-", "12", ".doc"]),
+            ("bought it .It was", &["bought", "it", ".", "It", "was"]),
             ("Kay Mann@ENRON", &["Kay", "Mann@ENRON"]),
             ("mailto:kay@enron.com", &["mailto:kay@enron.com"]),
             ("in alt.animals.cat.", &["in", "alt.animals.cat", "."]),
