@@ -12,12 +12,16 @@ nav:
     - Segmenter: segmenter.md
     - Document: document.md
     - Command: cli.md
-    - Russian: russian.md
-    - Spanish: spanish.md
+    - Languages:
+      - Overview: languages.md
+      - Russian: russian.md
+      - Spanish: spanish.md
+      - English: english.md
 
 theme:
   name: material
   language: en
+  favicon: img/favicon.png
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -47,13 +51,20 @@ validation:
 
 plugins:
   - search
+  - social:
+      enabled: !ENV [CI, false]
+      cards_layout_options:
+        background_color: "#ffffff"
+        color: "#ef6c00"
+        logo: docs/img/favicon.png
+        font_family: Source Sans 3
 
 extra:
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/SergeyShk
     - icon: fontawesome/brands/linkedin
-      link: https://www.linkedin.com/in/kouki91/
+      link: https://www.linkedin.com/in/sshkarin/
 
 extra_css:
   - css/extra.css
