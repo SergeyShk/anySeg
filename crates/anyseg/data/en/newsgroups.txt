@@ -1,0 +1,10 @@
+# Hierarchies of Usenet newsgroups: a lowercase name with periods after one of them is one token, «alt.animals.cat»
+alt
+comp
+humanities
+misc
+news
+rec
+sci
+soc
+talk

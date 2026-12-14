@@ -1,0 +1,32 @@
+# Tokens of several words without an apostrophe, a token and its words on a line
+gonna gon na
+wanna wan na
+gotta got ta
+outta out ta
+cannot can not
+dunno du n no
+# Contractions written without the apostrophe
+dont do nt
+doesnt does nt
+didnt did nt
+cant ca nt
+couldnt could nt
+wont wo nt
+wouldnt would nt
+shouldnt should nt
+isnt is nt
+arent are nt
+wasnt was nt
+werent were nt
+havent have nt
+hasnt has nt
+hadnt had nt
+aint ai nt
+thats that s
+whats what s
+theres there s
+hes he s
+ive i ve
+youre you re
+youll you ll
+theyre they re

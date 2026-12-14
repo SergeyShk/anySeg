@@ -1,0 +1,34 @@
+# Words with a capital letter that seldom follow an initial: before them, a single capital letter with a period ends a
+# sentence, as in «Plan B. The». Words that names mostly start with are not here.
+the
+a
+an
+this
+that
+these
+those
+it
+its
+he
+she
+we
+they
+i
+you
+there
+in
+on
+at
+but
+and
+so
+if
+when
+then
+what
+how
+why
+is
+was
+are
+were

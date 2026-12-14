@@ -7,7 +7,7 @@
 //! reader in pieces, with the memory bounded, [`Document::with_words`] and
 //! [`Document::with_sentences`] give a document with other words or sentences, and
 //! [`Document::slice`] a document of a part of the text. Every language is a Cargo feature, on by
-//! default: `ru` (Russian) and `es` (Spanish).
+//! default: `ru` (Russian), `es` (Spanish) and `en` (English).
 //!
 //! ```
 //! # #[cfg(feature = "ru")] {
@@ -79,6 +79,9 @@ pub enum Language {
     /// Spanish, `"es"`
     #[cfg(feature = "es")]
     Spanish,
+    /// English, `"en"`
+    #[cfg(feature = "en")]
+    English,
 }
 
 impl Language {
@@ -88,6 +91,8 @@ impl Language {
         Language::Russian,
         #[cfg(feature = "es")]
         Language::Spanish,
+        #[cfg(feature = "en")]
+        Language::English,
     ];
 
     /// ISO 639-1 code: `"ru"`
@@ -97,6 +102,8 @@ impl Language {
             Language::Russian => "ru",
             #[cfg(feature = "es")]
             Language::Spanish => "es",
+            #[cfg(feature = "en")]
+            Language::English => "en",
         }
     }
 

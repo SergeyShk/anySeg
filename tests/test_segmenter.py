@@ -97,7 +97,7 @@ def test_invalid_lists(lists, error, message):
 
 @pytest.mark.parametrize("lang", ["xx", "RU", "", "ru "])
 def test_unsupported_language(lang):
-    message = f"unsupported language {lang!r}, expected one of: ru, es"
+    message = f"unsupported language {lang!r}, expected one of: ru, es, en"
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
         Segmenter(lang)
     with pytest.raises(ValueError, match="unsupported language"):
@@ -439,3 +439,25 @@ def test_spanish():
         "Capítulo primero",
         "Era alto.",
     ]
+
+
+def test_english():
+    text = "Mr. Smith didn't come at 7pm. He works for Acme Inc. The U.S. Army called."
+    assert [span.text for span in sentenize(text, lang="en")] == [
+        "Mr. Smith didn't come at 7pm.",
+        "He works for Acme Inc.",
+        "The U.S. Army called.",
+    ]
+    assert [span.text for span in tokenize("We'd pay $3M for the parents' house", lang="en")] == [
+        "We'd",
+        "pay",
+        "$",
+        "3",
+        "M",
+        "for",
+        "the",
+        "parents'",
+        "house",
+    ]
+    doc = Segmenter("en").segment("I can't say it's gonna work.")
+    assert doc.column("form") == ["I", "ca", "n't", "say", "it", "'s", "gon", "na", "work", "."]

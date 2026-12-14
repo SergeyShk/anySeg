@@ -906,9 +906,32 @@ impl Splitter<'_> {
             && !self.in_brackets();
         let emoticon = smile || is_emoticon(piece, self.tables);
         if !candidate && !stars && !emoticon {
-            return (index, false);
+            return (
+                index,
+                !self.tables.conventions.stamp_marks.is_empty() && self.stamp(index),
+            );
         }
         self.end_at_mark(index, words, candidate, stars, emoticon)
+    }
+
+    /// Whether the token ends the time stamp of a message, a date, a time and a mark of the half of the day, which is a
+    /// sentence whatever follows it: «Kay Mann 04/26/2001 07:17 AM Will you»
+    #[inline(never)]
+    fn stamp(&self, index: usize) -> bool {
+        let marks = &self.tables.conventions.stamp_marks;
+        let groups = |piece: &str, separators: &[char]| {
+            piece
+                .split(separators)
+                .try_fold(0, |count, group| {
+                    (!group.is_empty() && group.bytes().all(|byte| byte.is_ascii_digit()))
+                        .then_some(count + 1)
+                })
+                .unwrap_or(0)
+        };
+        index >= 2
+            && marks.iter().any(|mark| mark == self.piece(index))
+            && groups(self.piece(index - 1), &[':']) >= 2
+            && groups(self.piece(index - 2), &['/', '.', '-']) == 3
     }
 
     /// The same for a token that can end a sentence, which most tokens are not
@@ -963,6 +986,20 @@ impl Splitter<'_> {
             && !self.line_start(last + 1)
         {
             last += 1;
+        }
+        // A reference after the final marks belongs to their sentence: «in July 1805. [6] An»
+        while marks
+            && self.tables.conventions.final_references
+            && last + 3 < count
+            && self.piece(last + 1) == "["
+            && self
+                .piece(last + 2)
+                .bytes()
+                .all(|byte| byte.is_ascii_digit())
+            && self.piece(last + 3) == "]"
+            && !self.line_start(last + 1)
+        {
+            last += 3;
         }
         // A dash glued to the mark with a space after it: a hyphen numbers an article, «Artículo 1.- Objeto», and a
         // longer dash closes a line of dialogue with its sentence, «La viuda.-- El niño»
@@ -1293,9 +1330,10 @@ impl Splitter<'_> {
     }
 
     /// Whether a lowercase word after the final mark at `index` starts a sentence in a paragraph without capital letters,
-    /// as a chat or the output of speech recognition: «привет. как дела? норм», but not after an ellipsis, a mark alone
-    /// in brackets, «13 (?) августа», a mark glued to the word, «сах.песка», or an exclamation or a question opened
-    /// inside the sentence: «pero vos, ¡miserable! que»
+    /// as a chat or the output of speech recognition, «привет. как дела? норм», or in any paragraph where the language
+    /// starts sentences so, «great. thank you»; but not after an ellipsis, a mark alone in brackets, «13 (?) августа», a
+    /// mark glued to the word, «сах.песка», or an exclamation or a question opened inside the sentence: «pero vos,
+    /// ¡miserable! que»
     fn starts_uncased(&self, index: usize, next: usize) -> bool {
         let mark = self.piece(index);
         // The inverted mark that this one closes, back to the mark before it
@@ -1308,7 +1346,9 @@ impl Splitter<'_> {
                         && self.first_word.is_some_and(|word| word < position)
                 })
         };
-        !self.capitals(index)
+        // In a paragraph with capitals only where the language allows it, right after the mark: «great. thank you», but
+        // «"No!" she said», «(maybe?) and»
+        (!self.capitals(index) || (self.tables.conventions.lowercase_starts && next == index + 1))
             && !mark.contains('…')
             && !mark.contains("..")
             && self.piece(next).starts_with(char::is_lowercase)
@@ -1455,7 +1495,8 @@ impl Splitter<'_> {
     }
 
     /// Whether a number before a capital letter starts a sentence, with the number next to it in the sentence before
-    /// or after, or follows a colon as the first item of a list; the other numbers are headings, dates, answers, counts
+    /// or after or where the language numbers items so, or follows a colon as the first item of a list; the other numbers
+    /// are headings, dates, answers, counts
     fn in_series(&self, number: usize) -> bool {
         let Some(value) = self.item(number) else {
             return false;
@@ -1468,6 +1509,9 @@ impl Splitter<'_> {
                     .tokens
                     .get(number + 2)
                     .is_some_and(|span| span.slice(self.text).starts_with(char::is_lowercase)));
+        if start && opens && self.tables.conventions.sentence_items {
+            return true;
+        }
         (start || self.piece(number - 1) == ":")
             && opens
             && ((start
@@ -3096,5 +3140,61 @@ mod spanish {
             sentences("Dijo que no. Se fue."),
             ["Dijo que no.", "Se fue."]
         );
+    }
+}
+
+#[cfg(all(test, feature = "en"))]
+mod english {
+    use crate::Segmenter;
+
+    fn sentences(text: &str) -> Vec<&str> {
+        Segmenter::new("en")
+            .unwrap()
+            .sentenize(text)
+            .iter()
+            .map(|span| span.slice(text))
+            .collect()
+    }
+
+    fn each(texts: &[&[&str]]) {
+        for parts in texts {
+            assert_eq!(sentences(&parts.join(" ")), *parts);
+        }
+    }
+
+    #[test]
+    fn abbreviations() {
+        each(&[
+            &["Mr. Smith met Dr. Jones at 10 a.m. on Sat. the 26th."],
+            &["He works for Acme Inc.", "The company is big."],
+            &["This is Martin Luther King Jr.", "He changed history."],
+            &[
+                "The U.S. Army left.",
+                "It went to the U.S.",
+                "The President spoke.",
+            ],
+            &["They sold apples, pears, etc.", "Then they left."],
+        ]);
+    }
+
+    #[test]
+    fn messages_and_lists() {
+        each(&[
+            &["Kay Mann 04/26/2001 07:17 AM", "Will you be there?"],
+            &["Kay Mann 04/26/2001 07:17 AM", "have you heard?"],
+            &["The meeting is at 10:00 AM Monday."],
+            &["We agreed.", "3. I expect one contract.", "4. Call me."],
+            &["He was born in 1805. [6]", "He died in 1880. [7]"],
+        ]);
+    }
+
+    #[test]
+    fn lowercase_starts() {
+        each(&[
+            &["Some help would be great.", "thank you :)"],
+            &["\"No!\" she said."],
+            &["Is it (maybe?) the end?"],
+            &["Yahoo! reported profits."],
+        ]);
     }
 }

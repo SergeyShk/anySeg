@@ -13,11 +13,13 @@ keywords = ["tokenizer", "sentence-splitter", "nlp", "russian", "spanish"]
 categories = ["text-processing", "command-line-utilities"]
 
 [features]
-default = ["ru", "es"]
+default = ["ru", "es", "en"]
 # Russian
 ru = []
 # Spanish
 es = []
+# English
+en = []
 # The anyseg command: cargo install anyseg --features cli
 cli = []
 

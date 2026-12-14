@@ -53,6 +53,7 @@ jobs:
           cargo clippy -p anyseg --no-default-features --all-targets --locked -- -D warnings
           cargo clippy -p anyseg --no-default-features --features ru --all-targets --locked -- -D warnings
           cargo clippy -p anyseg --no-default-features --features es --all-targets --locked -- -D warnings
+          cargo clippy -p anyseg --no-default-features --features en --all-targets --locked -- -D warnings
 
   test:
     name: test (${{ matrix.python-version }}${{ matrix.os != 'ubuntu-latest' && format(', {0}', matrix.os) || '' }})
@@ -98,6 +99,7 @@ jobs:
           cargo test -p anyseg --no-default-features --locked
           cargo test -p anyseg --no-default-features --features ru --locked
           cargo test -p anyseg --no-default-features --features es --locked
+          cargo test -p anyseg --no-default-features --features en --locked
 
   msrv:
     runs-on: ubuntu-latest

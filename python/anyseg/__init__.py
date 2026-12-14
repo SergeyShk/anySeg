@@ -67,7 +67,7 @@ def tokenize(text: str, *, lang: str) -> list[Span]:
 
     Arguments:
         text (str): Text
-        lang (str): ISO 639-1 code of the language: "ru", "es"
+        lang (str): ISO 639-1 code of the language: "ru", "es", "en"
 
     Returns:
         list[Span]: Tokens in order
@@ -92,7 +92,7 @@ def sentenize(text: str, *, lang: str) -> list[Span]:
 
     Arguments:
         text (str): Text
-        lang (str): ISO 639-1 code of the language: "ru", "es"
+        lang (str): ISO 639-1 code of the language: "ru", "es", "en"
 
     Returns:
         list[Span]: Sentences in order
@@ -118,7 +118,7 @@ def segment(text: str, *, lang: str) -> Document:
 
     Arguments:
         text (str): Text
-        lang (str): ISO 639-1 code of the language: "ru", "es"
+        lang (str): ISO 639-1 code of the language: "ru", "es", "en"
 
     Returns:
         Document: Segmented text

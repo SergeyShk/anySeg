@@ -6,10 +6,11 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::lang::Tables;
 use crate::sentences::is_opening;
+use crate::tokens::{is_alpha, last_base};
 
 /// Whether a language has tokens of several words
 pub(crate) fn has_multiword(tables: &Tables) -> bool {
-    !tables.multiword.is_empty() || !tables.enclitics.is_empty()
+    !tables.multiword.is_empty() || !tables.enclitics.is_empty() || !tables.clitics.is_empty()
 }
 
 /// Most tokens end with other letters than what holds several words: neither a key nor a lookup
@@ -67,6 +68,8 @@ pub(crate) fn expand<'a>(
             }
         }
         entry.words.clone()
+    } else if !tables.clitics.is_empty() {
+        return clitic_words(tables, token);
     } else {
         enclitic_words(tables, &key)?
     };
@@ -119,6 +122,37 @@ fn cased(word: String, index: usize, upper: bool, capitals: bool) -> String {
         Some(first) => first.to_uppercase().chain(letters).collect(),
         None => word,
     }
+}
+
+/// The word of a token and the clitic that joined its end, as written: «don't» is «do» and «n't», «It’s» is «It» and
+/// «’s»; a word ends with a letter, so that «80's» stays whole
+fn clitic_words(tables: &Tables, token: &str) -> Option<Vec<String>> {
+    let start = tables
+        .clitics
+        .iter()
+        .find_map(|clitic| clitic_start(token, clitic))?;
+    let word = &token[..start];
+    last_base(word)
+        .is_some_and(is_alpha)
+        .then(|| vec![word.to_owned(), token[start..].to_owned()])
+}
+
+/// Where a lowercase clitic starts at the end of a token in any case, a typographic apostrophe for a straight one
+fn clitic_start(token: &str, clitic: &str) -> Option<usize> {
+    let mut start = token.len();
+    for expected in clitic.chars().rev() {
+        let (at, found) = token[..start].char_indices().next_back()?;
+        let same = if expected == '\'' {
+            matches!(found, '\'' | '\u{2019}')
+        } else {
+            found.to_ascii_lowercase() == expected
+        };
+        if !same {
+            return None;
+        }
+        start = at;
+    }
+    Some(start)
 }
 
 /// A verb and one or two pronouns that joined its end. The pronouns have no marks, so a final «é» is no «e» of «te»:
@@ -491,5 +525,61 @@ mod tests {
     fn languages_without_multiword_tokens() {
         let doc = Segmenter::new("ru").unwrap().segment("Del al comprarlo");
         assert_eq!(doc.word_count(), doc.tokens().len());
+    }
+}
+
+#[cfg(all(test, feature = "en"))]
+mod english {
+    use crate::Segmenter;
+
+    /// The tokens of several words with their words
+    fn multiword(text: &str) -> Vec<(String, Vec<String>)> {
+        let doc = Segmenter::new("en").unwrap().segment(text);
+        (0..doc.tokens().len())
+            .filter(|&token| doc.token_words(token).len() > 1)
+            .map(|token| {
+                (
+                    doc.tokens()[token].slice(doc.text()).to_owned(),
+                    doc.token_words(token)
+                        .map(|word| doc.form(word).to_owned())
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn expanded(text: &str) -> Vec<Vec<String>> {
+        multiword(text)
+            .into_iter()
+            .map(|(_, words)| words)
+            .collect()
+    }
+
+    #[test]
+    fn contractions() {
+        assert_eq!(
+            expanded("I don't know, it's what we're gonna do and they can't."),
+            [
+                vec!["do", "n't"],
+                vec!["it", "'s"],
+                vec!["we", "'re"],
+                vec!["gon", "na"],
+                vec!["ca", "n't"],
+            ]
+        );
+        assert_eq!(
+            expanded("I’m sure you’ll see. You cannot."),
+            [vec!["I", "’m"], vec!["you", "’ll"], vec!["can", "not"]]
+        );
+    }
+
+    #[test]
+    fn possessives() {
+        assert_eq!(
+            expanded("John's car and the parents' house"),
+            [vec!["John", "'s"], vec!["parents", "'"]]
+        );
+        // A number keeps its «'s» in one word, as do a word without a clitic and a possessive pronoun
+        assert!(expanded("the 80's, its tail, Hi").is_empty());
     }
 }

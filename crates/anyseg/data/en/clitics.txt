@@ -1,0 +1,10 @@
+# Words that join the end of a token after an apostrophe, straight or typographic: the token is its word and the
+# clitic as written, «don't» is «do» and «n't», «Google's» is «Google» and «'s», «parents'» is «parents» and «'».
+'s
+'m
+'re
+'ve
+'ll
+'d
+n't
+'

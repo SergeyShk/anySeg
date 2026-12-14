@@ -1,0 +1,4 @@
+# Words that take a period as an abbreviation only before a digit: «No. 5», «Nos. 5 and 6», «p. 12», but «No. Go away».
+no
+nos
+ca

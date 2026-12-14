@@ -1,0 +1,3 @@
+# Abbreviations as they are written, whatever comes after them: forms with a first capital letter of words that are no
+# abbreviation in lowercase, «Sat. the 26th», unlike «he sat. Then».
+Sat

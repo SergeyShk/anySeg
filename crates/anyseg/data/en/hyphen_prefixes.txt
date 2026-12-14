@@ -1,0 +1,26 @@
+# First parts that make one word with the part after the hyphen: «e-mail», «non-profit», «co-worker», «re-elected»
+anti
+co
+counter
+cross
+e
+ex
+inter
+intra
+macro
+micro
+mid
+mini
+multi
+neo
+non
+over
+post
+pre
+pro
+pseudo
+psycho
+re
+semi
+socio
+sub
