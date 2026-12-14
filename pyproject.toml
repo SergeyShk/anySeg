@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "anyseg"
-version = "0.7.0.dev1"
+version = "0.7.0.dev2"
 description = "Fast segmentation of text into tokens and sentences, written in Rust with a Python API"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,6 +22,7 @@ keywords = [
     "NLP",
     "russian",
     "spanish",
+    "english",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -41,6 +42,7 @@ classifiers = [
     "Typing :: Typed",
     "Natural Language :: Russian",
     "Natural Language :: Spanish",
+    "Natural Language :: English",
 ]
 dependencies = []
 

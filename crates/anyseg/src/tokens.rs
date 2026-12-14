@@ -173,6 +173,8 @@ impl Hash for Exceptions {
 
 struct Scanner<'a> {
     text: &'a str,
+    /// The start of the paragraph
+    start: usize,
     end: usize,
     tables: &'a Tables,
     exceptions: &'a Exceptions,
@@ -198,6 +200,7 @@ pub(crate) fn tokenize(
 ) {
     let mut scanner = Scanner {
         text,
+        start: span.start,
         end: span.end,
         tables,
         exceptions,
@@ -243,8 +246,8 @@ impl Scanner<'_> {
         {
             return self.push(index, end);
         }
-        if matches!(character, 'h' | 'H' | 'f' | 'F' | 'w' | 'W')
-            && ["http://", "https://", "ftp://", "www."]
+        if matches!(character, 'h' | 'H' | 'f' | 'F' | 'w' | 'W' | 'm' | 'M')
+            && ["http://", "https://", "ftp://", "www.", "mailto:"]
                 .iter()
                 .any(|prefix| self.starts_with(index, prefix))
         {
@@ -257,11 +260,15 @@ impl Scanner<'_> {
             }
             // Only a word followed by «@» or by a dot or a dash before a letter or a digit can start an e-mail
             // address or a domain
-            let run = self.run(index);
+            let mut run = self.run(index);
+            if character.is_ascii_digit() && !self.tables.units.is_empty() {
+                run = self.unit_cut(index, run);
+            }
             let web = match self.get(run) {
                 Some('@') => true,
                 Some(next @ ('.' | '-' | '_' | '+' | '%')) => {
                     self.get(run + next.len_utf8()).is_some_and(is_word)
+                        || (next == '.' && self.masked(run))
                 }
                 _ => false,
             };
@@ -279,6 +286,7 @@ impl Scanner<'_> {
             let (labels, period) = self.chain;
             let end = match self.get(labels) {
                 Some('@') => self.email(labels).ok_or(labels),
+                Some('.') if self.masked(labels) => self.email(labels + 3).ok_or(labels),
                 _ if period.is_some_and(|period| period > index) => self.domain(index),
                 _ => Err(labels),
             };
@@ -310,6 +318,25 @@ impl Scanner<'_> {
                 let end = self.compound(next, run);
                 self.out[first].start = index;
                 end
+            }
+            // An apostrophe for the century of a year: «'90s», «'71»
+            '\'' | '\u{2019}'
+                if self.tables.conventions.digit_apostrophes
+                    && self.digits_end(next) - next == 2
+                    && !self.text[..index].chars().next_back().is_some_and(is_word) =>
+            {
+                let first = self.out.len();
+                let run = self.number_run(next);
+                let end = self.compound(next, run);
+                self.out[first].start = index;
+                end
+            }
+            // A number after «#» is no hashtag where the language numbers so: «#1»
+            '#' if self.tables.conventions.number_signs
+                && self.digits_end(next) > next
+                && !self.get(self.digits_end(next)).is_some_and(is_word) =>
+            {
+                self.push(index, next)
             }
             '@' | '#' if self.get(next).is_some_and(|c| is_word(c) || c == '_') => {
                 let end = self.handle(next, character == '@');
@@ -473,12 +500,29 @@ impl Scanner<'_> {
         None
     }
 
-    /// The end of an e-mail address whose «@» is at `at`
+    /// The end of an e-mail address whose «@» is at `at`; where the language allows, a host may have no domain, as in a
+    /// local network: «Rice@ENRON»
     fn email(&self, at: usize) -> Option<usize> {
         let end = self.labels(at + 1, ".-");
         self.host(at + 1, end, |top| {
             top.chars().count() >= 2 && top.chars().all(is_alpha)
         })
+        .or_else(|| {
+            if !self.tables.conventions.local_hosts {
+                return None;
+            }
+            let end = self.labels(at + 1, "_");
+            (end > at + 1
+                && self.text[at + 1..end]
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c == '_'))
+            .then_some(end)
+        })
+    }
+
+    /// Whether «...@» at `at` masks the end of the local part of an e-mail address: «franz371...@gmail.com»
+    fn masked(&self, at: usize) -> bool {
+        self.tables.conventions.masked_mail && self.text[at..self.end].starts_with("...@")
     }
 
     /// A bare domain («example.ru», «Газета.ru») with its port and path, or a file name («robots.txt»);
@@ -489,13 +533,17 @@ impl Scanner<'_> {
             self.domain_chain = self.labels(start, ".-_");
         }
         let labels = self.domain_chain;
-        let mut end = self
-            .host(start, labels, |top| {
-                let key = self.tables.key(top);
-                self.tables.web_suffixes.contains(&key)
-                    && !(capitalized(top) && self.tables.conventions.capital_words.contains(&key))
-            })
-            .ok_or(labels)?;
+        let Some(mut end) = self.host(start, labels, |top| {
+            let key = self.tables.key(top);
+            self.tables.web_suffixes.contains(&key)
+                && !(capitalized(top) && self.tables.conventions.capital_words.contains(&key))
+        }) else {
+            return if self.newsgroup(start, labels) {
+                Ok(labels)
+            } else {
+                Err(labels)
+            };
+        };
         if self.get(end) == Some(':') && self.get(end + 1).is_some_and(|c| c.is_ascii_digit()) {
             end += 1;
             while self.get(end).is_some_and(|c| c.is_ascii_digit()) {
@@ -506,6 +554,16 @@ impl Scanner<'_> {
             end = self.url(end);
         }
         Ok(end)
+    }
+
+    /// Whether the labels are the name of a newsgroup: lowercase, after a hierarchy of the lists, «comp.sources.unix»
+    fn newsgroup(&self, start: usize, end: usize) -> bool {
+        let name = &self.text[start..end];
+        !self.tables.newsgroups.is_empty()
+            && !name.contains(char::is_uppercase)
+            && name
+                .split_once('.')
+                .is_some_and(|(hierarchy, _)| self.tables.newsgroups.contains(hierarchy))
     }
 
     /// A mention after «@» or a hashtag after «#»
@@ -694,6 +752,15 @@ impl Scanner<'_> {
         let joint = match character {
             '-' | '\u{2010}' | '\u{2011}' if is_word(after) => Joint::Hyphen,
             '\'' | '\u{2019}' if is_alpha(after) && !digits => Joint::Apostrophe,
+            // The plural of a number: «80's»
+            '\'' | '\u{2019}'
+                if digits
+                    && after == 's'
+                    && self.tables.conventions.digit_apostrophes
+                    && !self.get(next + 1).is_some_and(is_word) =>
+            {
+                Joint::Apostrophe
+            }
             '_' if is_word(after) => Joint::Underscore,
             // A range with an en dash, where a range is one token
             '\u{2013}'
@@ -711,6 +778,12 @@ impl Scanner<'_> {
                 Joint::Hyphen
             }
             mark if is_word(after) && self.tables.conventions.inner_marks.contains(&mark) => {
+                Joint::Inner
+            }
+            mark if digits
+                && after.is_ascii_digit()
+                && self.tables.conventions.digit_marks.contains(&mark) =>
+            {
                 Joint::Inner
             }
             // A version: «v1.2.3»
@@ -746,7 +819,9 @@ impl Scanner<'_> {
             }
             ':' if digits && piece.len() <= 2 && only(Joint::Colon) => {
                 let end = self.digits_end(next);
-                if end - next != 2 || self.get(end).is_some_and(is_word) {
+                if end - next != 2
+                    || (self.get(end).is_some_and(is_word) && self.number_run(next) != end)
+                {
                     return None;
                 }
                 Joint::Colon
@@ -772,6 +847,32 @@ impl Scanner<'_> {
         Some((joint, next))
     }
 
+    /// A run, without the unit of measure glued to the number it starts with: «7pm»
+    fn number_run(&self, start: usize) -> usize {
+        let end = self.run(start);
+        if self.tables.units.is_empty() || !self.text.as_bytes()[start].is_ascii_digit() {
+            end
+        } else {
+            self.unit_cut(start, end)
+        }
+    }
+
+    /// The end of the digits of a run that a unit of measure ends, otherwise of the run
+    #[cold]
+    fn unit_cut(&self, start: usize, end: usize) -> usize {
+        let digits = self.digits_end(start);
+        if digits < end
+            && self
+                .tables
+                .units
+                .contains(&self.tables.key(&self.text[digits..end]))
+        {
+            digits
+        } else {
+            end
+        }
+    }
+
     fn digits_end(&self, start: usize) -> usize {
         let mut end = start;
         while self.get(end).is_some_and(|c| c.is_ascii_digit()) {
@@ -788,7 +889,9 @@ impl Scanner<'_> {
         let conventions = &self.tables.conventions;
         if is_digits(left) && is_digits(right) {
             // A range «2-3», but not a chain of three groups or more: a phone number, an ISO date
-            return conventions.digit_ranges && chains[index] < 3;
+            return conventions.digit_ranges
+                && chains[index] < 3
+                && !(conventions.hyphen_codes && matches!(left.len(), 3 | 5) && right.len() == 4);
         }
         if is_roman(left) && is_roman(right) {
             return conventions.roman_ranges;
@@ -914,6 +1017,7 @@ impl Scanner<'_> {
                 || (character == '.' && self.text[..end].ends_with(|c: char| c.is_ascii_digit()))
                 || (character == '\u{2013}' && (digits || self.roman(start, end)))
                 || self.tables.conventions.inner_marks.contains(&character)
+                || (digits && self.tables.conventions.digit_marks.contains(&character))
         });
         if digits && let Some(stop) = self.ordinal_end(end) {
             return self.push(start, stop);
@@ -931,6 +1035,8 @@ impl Scanner<'_> {
                 end + 1
             } else if digits {
                 self.percent_ending(end)
+            } else if self.text.as_bytes().get(end) == Some(&b'!') {
+                self.marked_name(start, end)
             } else {
                 self.dotted_name(start, end)
             };
@@ -949,7 +1055,7 @@ impl Scanner<'_> {
             joints.push(joint);
             runs.push(Span {
                 start: next,
-                end: self.run(next),
+                end: self.number_run(next),
             });
         }
         let mut chains = vec![1; runs.len()];
@@ -985,8 +1091,51 @@ impl Scanner<'_> {
             end += 1;
         } else if is_digits(last.slice(self.text)) {
             end = self.percent_ending(end);
+        } else if let Some(stop) = self.possessive_end(last) {
+            end = stop;
         }
         self.push(first, end)
+    }
+
+    /// The end of the apostrophe of a plural possessive after a word that ends with «s», where the language keeps it in
+    /// the token: «parents'»; not of a quote that closes one opened before it in the paragraph: «'the parents'»
+    #[cold]
+    fn possessive_end(&self, word: Span) -> Option<usize> {
+        if !self.tables.conventions.possessive_apostrophe {
+            return None;
+        }
+        let apostrophe = self
+            .get(word.end)
+            .filter(|&c| matches!(c, '\'' | '\u{2019}'))?;
+        let after = word.end + apostrophe.len_utf8();
+        (word.slice(self.text).ends_with(['s', 'S'])
+            && !self.get(after).is_some_and(is_word)
+            && !self.quote_open(word.start))
+        .then_some(after)
+    }
+
+    /// Whether the last single quote before `index` in the paragraph opens a quotation: an apostrophe inside a word is
+    /// none, and one after a word closes the quotation or is a possessive
+    fn quote_open(&self, index: usize) -> bool {
+        let text = &self.text[self.start..index];
+        for (at, character) in text.char_indices().rev() {
+            if character == '\u{2018}' {
+                return true;
+            }
+            if matches!(character, '\'' | '\u{2019}') {
+                let next = self.start + at + character.len_utf8();
+                // The apostrophe of a year is in its number: «'90s»
+                if self.tables.conventions.digit_apostrophes && self.digits_end(next) - next == 2 {
+                    continue;
+                }
+                let before = last_base(&text[..at]).is_some_and(is_word);
+                let after = self.get(next).is_some_and(is_word);
+                if !(before && after) {
+                    return !before && after;
+                }
+            }
+        }
+        false
     }
 
     #[cold]
@@ -1095,6 +1244,39 @@ impl Scanner<'_> {
         }
         capitalized
             || (before.chars().count() == 2 && before.chars().all(char::is_lowercase) && !period)
+    }
+
+    /// The end of the extension of a file alone after a space, with its period at `start`: «Rights 4-12 .doc»
+    #[cold]
+    fn extension(&self, start: usize) -> Option<usize> {
+        let next = start + 1;
+        let end = self.run(next);
+        (self.text[..start]
+            .chars()
+            .next_back()
+            .is_none_or(is_separator)
+            && self.get(next).is_some_and(char::is_alphabetic)
+            && self
+                .tables
+                .web_suffixes
+                .contains(&self.tables.key(&self.text[next..end]))
+            && !self.get(end).is_some_and(|c| c == '.' || is_word(c)))
+        .then_some(end)
+    }
+
+    /// The end of a name of the language with the exclamation mark that ends it: «Yahoo!»
+    #[cold]
+    fn marked_name(&self, start: usize, end: usize) -> usize {
+        if !self.get(end + 1).is_some_and(is_word)
+            && self
+                .tables
+                .marked_names
+                .contains(&self.tables.key(&self.text[start..=end]))
+        {
+            end + 1
+        } else {
+            end
+        }
     }
 
     /// The end of a name of the language joined to the next word by a period: «Яндекс.Маркете»
@@ -1259,6 +1441,10 @@ impl Scanner<'_> {
         };
         let next = start + character.len_utf8();
         match character {
+            '.' if self.tables.conventions.file_extensions && self.extension(start).is_some() => {
+                let end = self.run(next);
+                self.push(start, end)
+            }
             '.' | '!' | '?' | '…' => {
                 let end = if self.tables.conventions.mixed_final_marks {
                     run_of(".!?…")
@@ -1272,6 +1458,10 @@ impl Scanner<'_> {
                 self.push(start, end)
             }
             '-' | '*' | '№' | '=' | '~' | '_' | '+' | '#' | '`' | '\'' => {
+                let end = run_of(&character.to_string());
+                self.push(start, end)
+            }
+            '<' | '>' if self.tables.conventions.angle_runs => {
                 let end = run_of(&character.to_string());
                 self.push(start, end)
             }
@@ -2208,5 +2398,75 @@ mod spanish {
         );
         assert_eq!(tokens("Comí col. Luego"), ["Comí", "col.", "Luego"]);
         assert_eq!(tokens("Una vid. Luego"), ["Una", "vid", ".", "Luego"]);
+    }
+}
+
+#[cfg(all(test, feature = "en"))]
+mod english {
+    use crate::Segmenter;
+
+    fn tokens(text: &str) -> Vec<&str> {
+        Segmenter::new("en")
+            .unwrap()
+            .tokenize(text)
+            .iter()
+            .map(|span| span.slice(text))
+            .collect()
+    }
+
+    fn each(cases: &[(&str, &[&str])]) {
+        for (text, parts) in cases {
+            assert_eq!(tokens(text), *parts, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn words_and_abbreviations() {
+        each(&[
+            ("I don't know", &["I", "don't", "know"]),
+            (
+                "Mr. Smith, e.g. the U.S. Army",
+                &["Mr.", "Smith", ",", "e.g.", "the", "U.S.", "Army"],
+            ),
+            ("the parents' house", &["the", "parents'", "house"]),
+            (
+                "'my parents' house'",
+                &["'", "my", "parents", "'", "house", "'"],
+            ),
+            (
+                "al-Qaeda e-mail co-op",
+                &["al", "-", "Qaeda", "e-mail", "co-op"],
+            ),
+            ("AT&T and/or", &["AT&T", "and", "/", "or"]),
+            ("Yahoo! reported", &["Yahoo!", "reported"]),
+        ]);
+    }
+
+    #[test]
+    fn numbers() {
+        each(&[
+            ("11/28/2000 24/7", &["11/28/2000", "24/7"]),
+            ("2,000 1,500.50", &["2,000", "1,500.50"]),
+            ("1990-1995", &["1990", "-", "1995"]),
+            ("(713) 345-9945", &["(", "713", ")", "345-9945"]),
+            ("at 7pm or 10:30am", &["at", "7", "pm", "or", "10:30", "am"]),
+            ("$3M and 5k", &["$", "3", "M", "and", "5", "k"]),
+            ("1st 80s 32A 4G", &["1st", "80s", "32A", "4G"]),
+            ("the '90s and 80's", &["the", "'90s", "and", "80's"]),
+            ("#1 #tag", &["#", "1", "#tag"]),
+            ("20°C", &["20", "°", "C"]),
+        ]);
+    }
+
+    #[test]
+    fn web_and_mail() {
+        each(&[
+            ("<<File: a.doc>>", &["<<", "File", ":", "a.doc", ">>"]),
+            ("Rights 4-12 .doc", &["Rights", "4", "-", "12", ".doc"]),
+            ("Kay Mann@ENRON", &["Kay", "Mann@ENRON"]),
+            ("mailto:kay@enron.com", &["mailto:kay@enron.com"]),
+            ("in alt.animals.cat.", &["in", "alt.animals.cat", "."]),
+            ("in Alt.Animals", &["in", "Alt", ".", "Animals"]),
+        ]);
     }
 }

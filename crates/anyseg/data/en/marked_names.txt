@@ -1,0 +1,3 @@
+# Names that end with an exclamation mark: it stays in their token and ends no sentence, «Yahoo! reported profits»
+yahoo!
+jeopardy!

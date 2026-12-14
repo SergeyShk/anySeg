@@ -1,0 +1,51 @@
+# How the mechanism cuts English: UD where it decides, otherwise EWT.
+
+# A hyphen between words splits, except after the prefixes of hyphen_prefixes.txt: «al-Qaeda», but «e-mail»
+hyphens = split
+# «1990-1995» is a range of three tokens
+digit_ranges = split
+# but a phone number «345-9945» and a ZIP code «77042-2016» are one token
+hyphen_codes = yes
+roman_ranges = split
+# «?!» and «.?» are one token
+final_marks = mixed
+# «U.S.» is one token
+dotted = whole
+# «2,000» and «1,500.50» are one token
+digit_groups = comma
+script = latin
+# No letter makes one token with a degree sign: «20°C» is «20», «°», «C»
+degree_letters =
+# Marks that stay inside a token between letters or digits: «AT&T»
+inner_marks = &
+# Marks that stay inside a token between digits only: «11/28/2000», but «and/or»
+digit_marks = /
+# An apostrophe is in the token of a number: «'90s», «80's»
+digit_apostrophes = yes
+# «<<» and «>>» are one token each
+angle_runs = whole
+# The period of an abbreviation at the end of a sentence is a token of its own
+final_period = token
+# Abbreviations of final_abbreviations.txt with capitals end a sentence only as written there: «Acme Inc. The»
+final_abbreviations = written
+# An apostrophe after a word that ends with «s» and before no letter is in its token, unless a single quote before it in
+# the paragraph is open: «parents'», but «'the parents'»
+possessive_apostrophe = yes
+# An e-mail address may have a host without a domain, in capitals: «Rice@ENRON»
+local_hosts = yes
+# An address that an archive of mail masks is one token: «franz371...@gmail.com»
+masked_mail = yes
+# «#1» is a sign and a number, not a hashtag
+number_signs = yes
+# The extension of a file after a space is a token: «Rights 4-12 .doc»
+file_extensions = yes
+# A date, a time and «AM» or «PM» are the time stamp of a message, a sentence of its own: «Kay Mann 04/26/2001 07:17 AM
+# Will you»
+stamp_marks = AM PM
+# A reference after the final marks belongs to their sentence: «in July 1805. [6] An»
+final_references = yes
+# A number with a period at the start of a sentence before a capital letter numbers a list item, without the numbers
+# next to it: «so. 3. I expect»
+sentence_items = yes
+# A lowercase word after a final mark starts a sentence, in a paragraph with capital letters as well: «be great. thank you»
+lowercase_starts = yes

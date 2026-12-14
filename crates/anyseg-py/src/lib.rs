@@ -326,7 +326,7 @@ fn spans(text: &str, source: &[u8], spans: Vec<anyseg::Span>) -> Vec<Span> {
 ///     and pickled, and equals the segmenters of the same language and lists
 ///
 /// Arguments:
-///     lang (str): ISO 639-1 code of the language: "ru", "es"
+///     lang (str): ISO 639-1 code of the language: "ru", "es", "en"
 ///     abbreviations (Iterable[str] | None): More words that keep a period after them, given with
 ///         the period or without it, in any case
 ///     tokens (Iterable[str] | None): Strings that are one token each: they match as written where

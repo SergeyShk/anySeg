@@ -1,0 +1,11 @@
+# Abbreviations that do not end a sentence after a number, as units do: «Room 5 Bldg. Center», «Vol. 3 Ch. Two».
+mr
+mrs
+ms
+dr
+prof
+rev
+st
+ch
+fig
+vol

@@ -1,0 +1,14 @@
+# Abbreviations that end a sentence before a word with a capital letter, where the language decides. Other abbreviations
+# do so only when they follow a number: «at 10 lbs. Then», and capitals with periods before a word that seldom follows them:
+# «the U.S. The», but «the U.S. Army».
+etc.
+et al.
+Inc.
+Corp.
+Co.
+Ltd.
+Bros.
+Jr.
+Sr.
+a.m.
+p.m.

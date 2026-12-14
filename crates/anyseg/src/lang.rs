@@ -1,7 +1,7 @@
 //! The data of the languages: conventions and lists in text files built into the binary, read once per language
 
 #![cfg_attr(
-    not(any(feature = "ru", feature = "es")),
+    not(any(feature = "ru", feature = "es", feature = "en")),
     allow(dead_code, unused_imports)
 )]
 
@@ -113,6 +113,30 @@ pub(crate) struct Conventions {
     pub(crate) comma_groups: bool,
     /// The numbers of digits that make groups separated by spaces a phone number
     pub(crate) phone_digits: Option<(usize, usize)>,
+    /// A group of three or five digits and one of four joined by a hyphen are a code, not a range: a phone number
+    /// «345-9945», a ZIP code «77042-2016»
+    pub(crate) hyphen_codes: bool,
+    /// An e-mail address may have a host without a domain, in capitals: «Rice@ENRON»
+    pub(crate) local_hosts: bool,
+    /// An e-mail address whose local part is cut with «...», as archives of mail mask it, is one token:
+    /// «franz371...@gmail.com»
+    pub(crate) masked_mail: bool,
+    /// A number after «#» is a sign and a number, not a hashtag: «#1»
+    pub(crate) number_signs: bool,
+    /// The extension of a file after a space, with its period, is a token: «.doc»
+    pub(crate) file_extensions: bool,
+    /// A lowercase word after a final mark starts a sentence in a paragraph with capital letters as well
+    pub(crate) lowercase_starts: bool,
+    /// A number with a period at the start of a sentence before a capital letter numbers a list item with no series
+    pub(crate) sentence_items: bool,
+    /// An apostrophe is in the token of a number: «'90s», «80's»
+    pub(crate) digit_apostrophes: bool,
+    /// A run of «<» or of «>» is one token: «<<»
+    pub(crate) angle_runs: bool,
+    /// A reference in square brackets after the final marks belongs to their sentence
+    pub(crate) final_references: bool,
+    /// Marks of a half of the day that end the time stamp of a message after a date and a time, which is a sentence
+    pub(crate) stamp_marks: Vec<String>,
     pub(crate) script: Script,
     /// Marks that are not part of a word in the lists, after canonical decomposition
     pub(crate) fold_marks: Vec<char>,
@@ -130,6 +154,8 @@ pub(crate) struct Conventions {
     pub(crate) closing_dashes: bool,
     /// Marks that stay inside a token between letters or digits
     pub(crate) inner_marks: Vec<char>,
+    /// Marks that stay inside a token between digits only
+    pub(crate) digit_marks: Vec<char>,
     /// A number glued to the period before it goes on with the sentence
     pub(crate) glued_numbers_go_on: bool,
     /// A line that starts with the number of a section without a period after it can be a heading: «1.2 Métodos»
@@ -159,6 +185,8 @@ pub(crate) struct Conventions {
     pub(crate) abbreviations_before_openers: bool,
     /// Endings of grammatical forms, which make a rhyme with one more letter
     pub(crate) weak_rhymes: Vec<String>,
+    /// An apostrophe after a word that ends with «s» and before no letter is in its token: «parents'»
+    pub(crate) possessive_apostrophe: bool,
     /// Letters of the script of the language that stand for the Roman ones they look like, with them
     pub(crate) roman_lookalikes: Vec<(char, char)>,
 }
@@ -177,6 +205,17 @@ impl Default for Conventions {
             digit_groups: DigitGroups::default(),
             comma_groups: false,
             phone_digits: None,
+            hyphen_codes: false,
+            stamp_marks: Vec::new(),
+            angle_runs: false,
+            digit_apostrophes: false,
+            sentence_items: false,
+            lowercase_starts: false,
+            local_hosts: false,
+            masked_mail: false,
+            number_signs: false,
+            file_extensions: false,
+            final_references: false,
             script: Script::default(),
             fold_marks: Vec::new(),
             degree_letters: "CF".to_owned(),
@@ -186,6 +225,7 @@ impl Default for Conventions {
             capital_after_word_whole: false,
             closing_dashes: false,
             inner_marks: Vec::new(),
+            digit_marks: Vec::new(),
             glued_numbers_go_on: false,
             section_headings: false,
             roman_items: false,
@@ -200,6 +240,7 @@ impl Default for Conventions {
             written_final_abbreviations: false,
             abbreviations_before_openers: false,
             weak_rhymes: Vec::new(),
+            possessive_apostrophe: false,
             roman_lookalikes: Vec::new(),
         }
     }
@@ -247,6 +288,7 @@ impl Conventions {
                 "roman_ranges" => conventions.roman_ranges = flag("split", "whole"),
                 "final_marks" => conventions.mixed_final_marks = flag("mixed", "same"),
                 "dotted" => conventions.split_dotted = flag("split", "whole"),
+                "possessive_apostrophe" => conventions.possessive_apostrophe = flag("yes", "no"),
                 "final_period" => conventions.final_period_token = flag("token", "inside"),
                 "percent_endings" => conventions.percent_endings = flag("yes", "no"),
                 "digit_groups" => {
@@ -258,6 +300,19 @@ impl Conventions {
                     }
                 }
                 "comma_groups" => conventions.comma_groups = flag("yes", "no"),
+                "hyphen_codes" => conventions.hyphen_codes = flag("yes", "no"),
+                "local_hosts" => conventions.local_hosts = flag("yes", "no"),
+                "masked_mail" => conventions.masked_mail = flag("yes", "no"),
+                "number_signs" => conventions.number_signs = flag("yes", "no"),
+                "file_extensions" => conventions.file_extensions = flag("yes", "no"),
+                "lowercase_starts" => conventions.lowercase_starts = flag("yes", "no"),
+                "sentence_items" => conventions.sentence_items = flag("yes", "no"),
+                "digit_apostrophes" => conventions.digit_apostrophes = flag("yes", "no"),
+                "angle_runs" => conventions.angle_runs = flag("whole", "single"),
+                "final_references" => conventions.final_references = flag("yes", "no"),
+                "stamp_marks" => {
+                    conventions.stamp_marks = value.split_whitespace().map(str::to_owned).collect();
+                }
                 "phone_digits" => {
                     conventions.phone_digits = (value != "none").then(|| {
                         value
@@ -319,6 +374,12 @@ impl Conventions {
                 "dashes" => conventions.closing_dashes = flag("closing", "opening"),
                 "inner_marks" => {
                     conventions.inner_marks = value
+                        .split_whitespace()
+                        .filter_map(|mark| mark.chars().next())
+                        .collect();
+                }
+                "digit_marks" => {
+                    conventions.digit_marks = value
                         .split_whitespace()
                         .filter_map(|mark| mark.chars().next())
                         .collect();
@@ -405,6 +466,10 @@ struct Files {
     enclitics: &'static str,
     enclitic_hosts: &'static str,
     enclitic_exceptions: &'static str,
+    clitics: &'static str,
+    units: &'static str,
+    newsgroups: &'static str,
+    marked_names: &'static str,
 }
 
 /// The conventions and the lists of a language that the mechanism consults
@@ -419,6 +484,12 @@ pub(crate) struct Tables {
     pub(crate) written_abbreviations: HashSet<String>,
     /// Words that take a period as an abbreviation only before a digit
     pub(crate) digit_abbreviations: HashSet<String>,
+    /// Units of measure that are tokens of their own after the number glued to them: «7pm»
+    pub(crate) units: HashSet<String>,
+    /// Names that end with an exclamation mark, which stays in their token and ends no sentence: «yahoo!»
+    pub(crate) marked_names: HashSet<String>,
+    /// Hierarchies of newsgroups, the first labels of their names: «comp» of «comp.sources.unix»
+    pub(crate) newsgroups: HashSet<String>,
     /// Abbreviations that do not end a sentence after a number
     pub(crate) not_final_abbreviations: HashSet<String>,
     /// Particles after a hyphen that are tokens of their own
@@ -469,6 +540,8 @@ pub(crate) struct Tables {
     pub(crate) multiword_exceptions: HashMap<String, Vec<String>>,
     /// Pronouns that join the end of a verb, the longest first
     pub(crate) enclitics: Vec<String>,
+    /// Words that join the end of a token after an apostrophe, the longest first
+    pub(crate) clitics: Vec<String>,
     /// What a verb that takes enclitics ends with after a stem letter, without the marks it loses
     pub(crate) enclitic_endings: Vec<String>,
     /// The same with a mark of those: the verb keeps it
@@ -530,6 +603,8 @@ impl Tables {
         let whole = list(files.whole);
         let mut enclitics: Vec<String> = lines(files.enclitics).map(str::to_owned).collect();
         enclitics.sort_by_key(|enclitic| std::cmp::Reverse(enclitic.len()));
+        let mut clitics: Vec<String> = lines(files.clitics).map(str::to_lowercase).collect();
+        clitics.sort_by_key(|clitic| std::cmp::Reverse(clitic.len()));
         let hosts = || lines(files.enclitic_hosts);
         let marked = |ending: &&str| {
             ending
@@ -577,6 +652,9 @@ impl Tables {
             note(&mut enclitic_ends, word);
             note(&mut multiword_ends, word);
         }
+        for clitic in &clitics {
+            note(&mut multiword_ends, clitic);
+        }
         let mut host_ends = [any_end; 256];
         for host in hosts().filter(|host| !host.starts_with('!')) {
             if let Some(last) = host.as_bytes().last() {
@@ -609,6 +687,7 @@ impl Tables {
                 .map(str::to_owned)
                 .collect(),
             enclitic_exceptions: list(files.enclitic_exceptions),
+            clitics,
             abbreviations: list(files.abbreviations),
             not_abbreviations: list(files.not_abbreviations),
             // As written, in the composed and the decomposed forms: «DÑA»
@@ -616,6 +695,9 @@ impl Tables {
                 .flat_map(|line| [line.to_owned(), line.nfd().collect()])
                 .collect(),
             digit_abbreviations: list(files.digit_abbreviations),
+            units: list(files.units),
+            newsgroups: list(files.newsgroups),
+            marked_names: list(files.marked_names),
             not_final_abbreviations: list(files.not_final_abbreviations),
             particles: list(files.particles),
             indefinite: list(files.indefinite),
@@ -760,6 +842,29 @@ pub(crate) fn tables(language: Language) -> &'static Tables {
                 })
             })
         }
+        #[cfg(feature = "en")]
+        Language::English => {
+            static ENGLISH: OnceLock<Tables> = OnceLock::new();
+            ENGLISH.get_or_init(|| {
+                Tables::new(Files {
+                    conventions: include_str!("../data/en/conventions.txt"),
+                    abbreviations: include_str!("../data/en/abbreviations.txt"),
+                    not_abbreviations: include_str!("../data/en/not_abbreviations.txt"),
+                    prefixes: include_str!("../data/en/hyphen_prefixes.txt"),
+                    final_abbreviations: include_str!("../data/en/final_abbreviations.txt"),
+                    not_final_abbreviations: include_str!("../data/en/not_final_abbreviations.txt"),
+                    digit_abbreviations: include_str!("../data/en/digit_abbreviations.txt"),
+                    sentence_openers: include_str!("../data/en/sentence_openers.txt"),
+                    written_abbreviations: include_str!("../data/en/written_abbreviations.txt"),
+                    clitics: include_str!("../data/en/clitics.txt"),
+                    units: include_str!("../data/en/number_units.txt"),
+                    newsgroups: include_str!("../data/en/newsgroups.txt"),
+                    marked_names: include_str!("../data/en/marked_names.txt"),
+                    multiword: include_str!("../data/en/multiword.txt"),
+                    ..Files::default()
+                })
+            })
+        }
     }
 }
 
@@ -841,6 +946,30 @@ mod conventions {
         )
         .starts
         .len()
+    }
+
+    fn first_sentence<'a>(tables: &Tables, text: &'a str) -> &'a str {
+        let split = crate::split_text(
+            text,
+            tables,
+            &Exceptions::default(),
+            false,
+            Default::default(),
+        );
+        let end = split
+            .starts
+            .get(1)
+            .map_or(split.tokens.len(), |&start| start);
+        &text[split.tokens[0].start..split.tokens[end - 1].end]
+    }
+
+    #[test]
+    fn url_schemes() {
+        // A scheme of a URL is no convention of a language
+        assert_eq!(
+            tokens(&language(""), "Пишите: mailto:info@example.ru"),
+            ["Пишите", ":", "mailto:info@example.ru"]
+        );
     }
 
     #[test]
@@ -1177,6 +1306,11 @@ mod conventions {
         };
         assert_eq!(tokens_of("", "km/h"), ["km", "/", "h"]);
         assert_eq!(tokens_of("inner_marks = /", "km/h"), ["km/h"]);
+        assert_eq!(tokens_of("", "12/31"), ["12", "/", "31"]);
+        assert_eq!(
+            tokens_of("digit_marks = /", "12/31 km/h"),
+            ["12/31", "km", "/", "h"]
+        );
         assert_eq!(tokens_of("", "de -5"), ["de", "-", "5"]);
         assert_eq!(tokens_of("signed_numbers = yes", "de -5"), ["de", "-5"]);
         assert_eq!(tokens_of("", "1.er"), ["1", ".", "er"]);
@@ -1238,6 +1372,7 @@ mod conventions {
         for file in [
             include_str!("../data/ru/conventions.txt"),
             include_str!("../data/es/conventions.txt"),
+            include_str!("../data/en/conventions.txt"),
         ] {
             for key in ["final_marks", "final_period", "degree_letters"] {
                 assert!(
@@ -1246,6 +1381,153 @@ mod conventions {
                 );
             }
         }
+    }
+
+    #[test]
+    fn english_rules_are_conventions() {
+        let tokens_of = |conventions: &'static str, text: &str| -> Vec<String> {
+            tokens(&language(conventions), text)
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        };
+        let split = "digit_ranges = split\n";
+        assert_eq!(tokens_of(split, "345-9945"), ["345", "-", "9945"]);
+        assert_eq!(tokens_of(split, "77042-2016"), ["77042", "-", "2016"]);
+        assert_eq!(
+            tokens_of(
+                "digit_ranges = split\nhyphen_codes = yes",
+                "345-9945 77042-2016 1990-1995"
+            ),
+            ["345-9945", "77042-2016", "1990", "-", "1995"]
+        );
+        assert_eq!(tokens_of("", "<<File>>"), ["<", "<", "File", ">", ">"]);
+        assert_eq!(
+            tokens_of("angle_runs = whole", "<<File>>"),
+            ["<<", "File", ">>"]
+        );
+        assert_eq!(
+            tokens_of("", "the '90s, 80's"),
+            ["the", "'", "90s", ",", "80", "'", "s"]
+        );
+        assert_eq!(
+            tokens_of("digit_apostrophes = yes", "the '90s, 80's"),
+            ["the", "'90s", ",", "80's"]
+        );
+        assert_eq!(tokens_of("", "parents' house"), ["parents", "'", "house"]);
+        assert_eq!(
+            tokens_of(
+                "possessive_apostrophe = yes",
+                "parents' house, 'my parents'"
+            ),
+            ["parents'", "house", ",", "'", "my", "parents", "'"]
+        );
+        assert_eq!(tokens_of("", "Rice@ENRON"), ["Rice", "@ENRON"]);
+        assert_eq!(tokens_of("local_hosts = yes", "Rice@ENRON"), ["Rice@ENRON"]);
+        let masked = "Write to franz371...@gmail.com or john.smi...@cogeco.ca";
+        assert_eq!(
+            tokens_of("", masked),
+            [
+                "Write",
+                "to",
+                "franz371",
+                "...",
+                "@gmail.com",
+                "or",
+                "john",
+                ".",
+                "smi",
+                "...",
+                "@cogeco.ca"
+            ]
+        );
+        assert_eq!(
+            tokens_of("masked_mail = yes", masked),
+            [
+                "Write",
+                "to",
+                "franz371...@gmail.com",
+                "or",
+                "john.smi...@cogeco.ca"
+            ]
+        );
+        assert_eq!(tokens_of("", "#1"), ["#1"]);
+        assert_eq!(
+            tokens_of("number_signs = yes", "#1 #one"),
+            ["#", "1", "#one"]
+        );
+        assert_eq!(tokens_of("", "Rights .doc"), ["Rights", ".", "doc"]);
+        assert_eq!(
+            tokens_of("file_extensions = yes", "Rights .doc"),
+            ["Rights", ".doc"]
+        );
+        let stamp = "Kay Mann 04/26/2001 07:17 AM Will you come?";
+        assert_eq!(sentence_count(&language("digit_marks = /"), stamp), 1);
+        assert_eq!(
+            sentence_count(&language("digit_marks = /\nstamp_marks = AM PM"), stamp),
+            2
+        );
+        let header = "On 12/14/2001 10:15 AM, John Smith wrote: Hi.";
+        assert_eq!(
+            first_sentence(&language("digit_marks = /\nstamp_marks = AM PM"), header),
+            "On 12/14/2001 10:15 AM, John Smith wrote: Hi."
+        );
+        let reference = "He was born in 1805. [6] He died.";
+        assert_eq!(
+            first_sentence(&language(""), reference),
+            "He was born in 1805."
+        );
+        assert_eq!(
+            first_sentence(&language("final_references = yes"), reference),
+            "He was born in 1805. [6]"
+        );
+        let item = "We agreed. 3. I expect one.";
+        assert_eq!(sentence_count(&language(""), item), 3);
+        assert_eq!(sentence_count(&language("sentence_items = yes"), item), 2);
+        let lowercase = "It would be great. thank you";
+        assert_eq!(sentence_count(&language(""), lowercase), 1);
+        assert_eq!(
+            sentence_count(&language("lowercase_starts = yes"), lowercase),
+            2
+        );
+        assert_eq!(
+            sentence_count(&language("lowercase_starts = yes"), "\"No!\" she said."),
+            1
+        );
+    }
+
+    #[test]
+    fn english_lists() {
+        let tables = Tables::new(Files {
+            units: "pm\nk\n",
+            newsgroups: "alt\n",
+            marked_names: "yahoo!\n",
+            ..Files::default()
+        });
+        assert_eq!(
+            tokens(
+                &tables,
+                "7pm 10:30pm 5k 32A 1st alt.animals.cat Yahoo! reported"
+            ),
+            [
+                "7",
+                "pm",
+                "10:30",
+                "pm",
+                "5",
+                "k",
+                "32A",
+                "1st",
+                "alt.animals.cat",
+                "Yahoo!",
+                "reported"
+            ]
+        );
+        assert_eq!(
+            tokens(&language(""), "7pm alt.animals.cat"),
+            ["7pm", "alt", ".", "animals", ".", "cat"]
+        );
+        assert_eq!(sentence_count(&tables, "Yahoo! Reported profits."), 1);
     }
 
     #[test]
