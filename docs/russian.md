@@ -1,6 +1,6 @@
 # Russian
 
-`Segmenter("ru")` splits Russian text by the [Universal Dependencies](https://universaldependencies.org/) guidelines and, where they are silent, by the conventions of the largest Russian treebank, [SynTagRus](https://github.com/UniversalDependencies/UD_Russian-SynTagRus). Where the treebanks disagree, the rule follows what most of them do.
+`Segmenter("ru")` splits Russian text by the [Universal Dependencies](https://universaldependencies.org/) guidelines and, where they are silent, by the conventions of [SynTagRus](https://github.com/UniversalDependencies/UD_Russian-SynTagRus). Where the treebanks disagree, the rule follows what most of them do.
 
 ## Tokens { #tokens }
 

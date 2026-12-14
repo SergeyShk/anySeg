@@ -2,12 +2,12 @@
 
 ![anySeg](img/anyseg.svg)
 
-**anySeg** segments text into tokens, words and sentences with their positions in the source text: a Rust core and a Python package without dependencies. The text is never changed - every token and sentence is a span of the original string - and the tokens follow the conventions of [Universal Dependencies](https://universaldependencies.org/), so the results can be compared with the treebanks and with the tools trained on them. One package serves all languages: the rules are shared, and a language brings its lists. Russian and Spanish are here, English follows.
+**anySeg** segments text into tokens, words and sentences with their positions in the source text: a Rust core and a Python package without dependencies. The text is never changed - every token and sentence is a span of the original string - and the tokens follow the conventions of [Universal Dependencies](https://universaldependencies.org/), so the results can be compared with the treebanks and with the tools trained on them. One package serves all languages: the rules are shared, and a language brings its lists. Russian, Spanish and English are here.
 
 !!! note "Early version"
     Before 1.0 the API may change between 0.x versions.
 
-A text becomes tokens - spans of it with their positions - and the tokens hold words: one word, or several where the language joins them in one token, as Spanish «del» is «de» and «el». Sentences hold whole tokens and paragraphs whole sentences.
+A text becomes tokens - spans of it with their positions - and the tokens hold words: one word, or several where the language joins them in one token, as Spanish «del» is «de» and «el» and English «don't» is «do» and «n't». Sentences hold whole tokens and paragraphs whole sentences.
 
 ![How anySeg segments a text: the text, its tokens with their positions, the words of multiword tokens, sentences and paragraphs](img/pipeline.svg)
 
@@ -39,21 +39,13 @@ A text becomes tokens - spans of it with their positions - and the tokens hold w
 
     [:octicons-arrow-right-24: Command](cli.md)
 
--   :material-alphabet-cyrillic:{ .lg .middle } __Russian__
+-   :material-translate:{ .lg .middle } __Languages__
 
     ---
 
-    How Russian text is split: abbreviations, hyphenated words, numbers, the web, dialogue, lists and verse
+    Russian, Spanish and English: how each splits its text - abbreviations, multiword tokens, hyphenated words, numbers, dialogue, mail and verse
 
-    [:octicons-arrow-right-24: Russian](russian.md)
-
--   :material-alphabet-latin:{ .lg .middle } __Spanish__
-
-    ---
-
-    How Spanish text is split: multiword tokens, abbreviations, numbers, inverted marks, dialogue and articles
-
-    [:octicons-arrow-right-24: Spanish](spanish.md)
+    [:octicons-arrow-right-24: Languages](languages.md)
 
 -   :material-speedometer:{ .lg .middle } __Comparison__
 
@@ -62,6 +54,14 @@ A text becomes tokens - spans of it with their positions - and the tokens hold w
     Quality and speed against razdel, NLTK, spaCy, Stanza, trankit, SaT and other tools
 
     [:octicons-arrow-right-24: Comparison](comparison.md)
+
+-   :material-package-variant-closed:{ .lg .middle } __Installation__
+
+    ---
+
+    Wheels for Linux, macOS and Windows, the free-threaded Python among them, building from source and the Rust crate
+
+    [:octicons-arrow-right-24: Installation](installation.md)
 
 </div>
 

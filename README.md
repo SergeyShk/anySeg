@@ -26,13 +26,13 @@
 
 ---
 
-**anySeg** segments text into tokens, words and sentences with their positions in the source text: a Rust core and a Python package without dependencies. The text is never changed - every token and sentence is a span of the original string - and the tokens follow the conventions of [Universal Dependencies](https://universaldependencies.org/), so the results can be compared with the treebanks and with the tools trained on them. One package serves all languages: the rules are shared, and a language brings its lists. Russian and Spanish are here, English follows.
+**anySeg** segments text into tokens, words and sentences with their positions in the source text: a Rust core and a Python package without dependencies. The text is never changed - every token and sentence is a span of the original string - and the tokens follow the conventions of [Universal Dependencies](https://universaldependencies.org/), so the results can be compared with the treebanks and with the tools trained on them. One package serves all languages: the rules are shared, and a language brings its lists. Russian, Spanish and English are here.
 
-From Python, tokens and sentences come out at 3.1-4.1 M tokens per second, six times faster than razdel and more than ten times faster than spaCy; the Rust crate gives 12.6-13.0 M. On the test files of the Russian treebanks of UD, token F1 is 99.1-99.8, above every other tool on Taiga, GSD and PUD, and the sentence boundaries are above razdel on all four sets. On the Spanish ones, word F1 is 99.77-99.92, above every other tool on GSD and PUD, and no other rule-based tool of the comparison builds the words of multiword tokens.
+From Python, tokens and sentences come out at 3.1-4.2 M tokens per second, six times faster than razdel and more than ten times faster than spaCy; the Rust crate gives 12.9-13.2 M. On the test files of the Russian treebanks of UD, token F1 is 99.1-99.8, above every other tool on Taiga, GSD and PUD, and the sentence boundaries are above razdel on all four sets. On the Spanish ones, word F1 is 99.77-99.92, above every other tool on GSD and PUD, and no other rule-based tool of the comparison builds the words of multiword tokens. On the English ones, word F1 is 99.26-99.93, above every other tool on EWT and PUD, and the sentence boundaries are above every other rule-based tool on EWT and GUM.
 
-* **Tokens** ([Russian](https://sergeyshk.github.io/anySeg/russian/#tokens), [Spanish](https://sergeyshk.github.io/anySeg/spanish/#tokens)) - words with their marks and soft hyphens, hyphenated words, numbers, dates and times, URLs, e-mail addresses, mentions, hashtags, emoticons and emoji, abbreviations and initials with their period
-* **[Multiword tokens](https://sergeyshk.github.io/anySeg/spanish/#multiword)** - the words that Spanish writes together: «del» is «de» + «el», «dárselo» is «dar» + «se» + «lo»
-* **Sentences** ([Russian](https://sergeyshk.github.io/anySeg/russian/#sentences), [Spanish](https://sergeyshk.github.io/anySeg/spanish/#sentences)) - final marks with the quotes and brackets after them, inverted marks, abbreviations that end a sentence, lines of dialogue, list items, headings and verse
+* **Tokens** ([Russian](https://sergeyshk.github.io/anySeg/russian/#tokens), [Spanish](https://sergeyshk.github.io/anySeg/spanish/#tokens), [English](https://sergeyshk.github.io/anySeg/english/#tokens)) - words with their marks and soft hyphens, hyphenated words, numbers, dates and times, URLs, e-mail addresses, mentions, hashtags, emoticons and emoji, abbreviations and initials with their period
+* **Multiword tokens** ([Spanish](https://sergeyshk.github.io/anySeg/spanish/#multiword), [English](https://sergeyshk.github.io/anySeg/english/#multiword)) - the words that a language writes together: «del» is «de» + «el», «dárselo» is «dar» + «se» + «lo», «don't» is «do» + «n't»
+* **Sentences** ([Russian](https://sergeyshk.github.io/anySeg/russian/#sentences), [Spanish](https://sergeyshk.github.io/anySeg/spanish/#sentences), [English](https://sergeyshk.github.io/anySeg/english/#sentences)) - final marks with the quotes and brackets after them, inverted marks, abbreviations that end a sentence, lines of dialogue, list items, headings, verse, posts and mail
 * **[Paragraphs and lines](https://sergeyshk.github.io/anySeg/russian/#lines)** - paragraphs between blank lines, and every line marked as a break of the author or a wrap at the width of the page, as in text from PDF
 * **[Document model](https://sergeyshk.github.io/anySeg/document/)** - tokens, words with the columns of [CoNLL-U](https://universaldependencies.org/format.html), sentences, paragraphs and lines; reading and writing CoNLL-U, a document read from it written back as it was; a new document with other words or sentences, or of a part of the text
 * **[Large files](https://sergeyshk.github.io/anySeg/segmenter/#stream)** - the documents of a file read in pieces, with the memory bounded and the sentences of the whole text
@@ -73,6 +73,8 @@ Wheels are built for Linux (Alpine included), macOS and Windows, the free-thread
 ['Ростова', '-', 'на', '-', 'Дону', ',', 'кто-то', ',', '2,5', '-', '3,5', 'млн']
 >>> [span.text for span in tokenize("¿Vienes del mar? Dámelo, Sr. Pérez.", lang="es")]
 ['¿', 'Vienes', 'del', 'mar', '?', 'Dámelo', ',', 'Sr.', 'Pérez', '.']
+>>> [span.text for span in tokenize("I don't know Mr. Smith's well-known e-mail.", lang="en")]
+['I', "don't", 'know', 'Mr.', "Smith's", 'well', '-', 'known', 'e-mail', '.']
 ```
 
 Create the segmenter once and use it throughout the program: it is immutable, can be shared between threads and pickled. Positions are offsets in the characters of a Python string, `text[span.start:span.end] == span.text`; the Rust crate gives them in bytes.
@@ -88,6 +90,8 @@ A document holds the tokens, the words with the columns of CoNLL-U, the sentence
 Word(id=2, form='идёт', upos='VERB')
 >>> [word.form for word in Segmenter("es").segment("¿Vienes del mar?").words]
 ['¿', 'Vienes', 'de', 'el', 'mar', '?']
+>>> [word.form for word in Segmenter("en").segment("I don't know.").words]
+['I', 'do', "n't", 'know', '.']
 ```
 
 From the terminal, `anyseg -l ru -f conllu text.txt` writes the text in CoNLL-U. `segmenter.pipe(texts, threads=4)` gives the documents of many texts, segmented in batches without the GIL on several threads, and `segmenter.stream(file)` the documents of a large file as it is read. `doc.to_conllu()` writes a document in CoNLL-U, and `read_conllu(text)` reads documents from it. A segmenter takes more abbreviations and strings that are one token each: `Segmenter("ru", abbreviations=["сущ"], tokens=["C++"])`.
@@ -98,7 +102,7 @@ On the test files of the treebanks of Universal Dependencies 2.19, F1 (* marks n
 
 | Tool | Tokens, SynTagRus | Tokens, Taiga | Sentence ends, SynTagRus | Sentence ends, Taiga | Tokens/s from Python |
 | :-- | --: | --: | --: | --: | --: |
-| **anySeg 0.6** | 99.61 | **99.11** | **99.61** | **95.94** | **3.07 M** |
+| **anySeg 0.7** | 99.61 | **99.11** | **99.61** | **95.94** | **3.05 M** |
 | razdel 0.5.0 | 98.73 | 95.74 | 99.41 | 85.58 | 489 k |
 | NLTK 3.10.4 | 98.93 | 96.57 | 97.61 | 82.59 | 195 k |
 | spaCy 3.8.16 | 98.38 | 96.85 | 89.60 | 76.18 | 225 k |
@@ -109,14 +113,25 @@ Spanish:
 
 | Tool | Tokens, AnCora | Words, AnCora | Words, GSD | Sentence ends, AnCora | Sentence ends, GSD | Tokens/s from Python |
 | :-- | --: | --: | --: | --: | --: | --: |
-| **anySeg 0.6** | 99.93 | 99.92 | **99.85** | 99.54 | 96.74 | **4.11 M** |
+| **anySeg 0.7** | 99.93 | 99.92 | **99.85** | 99.54 | 96.74 | **4.18 M** |
 | NLTK 3.10.4 | 99.80 | 96.50 | 96.33 | 98.58 | 96.51 | 266 k |
 | spaCy 3.8.16 | 99.90 | 96.60 | 96.39 | 89.01 | 92.31 | 371 k |
 | Stanza 1.15.0 * | **99.99** | **99.95** | 99.80 | **99.59** | 97.37 | 13 k |
 | UDPipe 1.4 * | 99.92 | 97.13 | 96.81 | 99.42 | 96.02 | 17 k |
 | SaT 12-layer * | - | - | - | 99.36 | **99.65** | 0.3 k |
 
-From Rust, the crate gives 13.0 M tokens per second with sentences, and 12.6 M with words on Spanish. All tools and sets, and how it is measured: [Comparison](https://sergeyshk.github.io/anySeg/comparison/).
+English:
+
+| Tool | Tokens, EWT | Words, EWT | Words, GUM | Sentence ends, EWT | Sentence ends, GUM | Tokens/s from Python |
+| :-- | --: | --: | --: | --: | --: | --: |
+| **anySeg 0.7** | **99.46** | **99.26** | 99.57 | 93.28 | 98.20 | 3.67 M |
+| NLTK 3.10.4 | 94.78 | 96.34 | 98.15 | 80.27 | 92.41 | 198 k |
+| spaCy 3.8.16 | 95.64 | 97.41 | 99.47 | 79.27 | 91.61 | 253 k |
+| sentencex 1.0.32 | - | - | - | 91.96 | 97.40 | **19.94 M** |
+| Stanza 1.15.0 * | 99.33 | 99.10 | **99.69** | 95.22 | 98.28 | 19 k |
+| SaT 12-layer * | - | - | - | **95.75** | **98.36** | 0.3 k |
+
+From Rust, the crate gives 13.2 M tokens per second with sentences on Russian, and 12.9-13.2 M with words on Spanish and English. All tools and sets, and how it is measured: [Comparison](https://sergeyshk.github.io/anySeg/comparison/).
 
 ## Development
 

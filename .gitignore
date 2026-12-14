@@ -25,6 +25,7 @@ coverage.xml
 
 # Documentation
 site/
+.cache
 
 # Editors and OS
 .vscode

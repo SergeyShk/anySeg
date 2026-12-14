@@ -9,7 +9,7 @@ authors.workspace = true
 repository.workspace = true
 homepage = "https://sergeyshk.github.io/anySeg/"
 readme = "README.md"
-keywords = ["tokenizer", "sentence-splitter", "nlp", "russian", "spanish"]
+keywords = ["tokenizer", "sentence-splitter", "russian", "spanish", "english"]
 categories = ["text-processing", "command-line-utilities"]
 
 [features]

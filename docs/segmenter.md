@@ -30,7 +30,7 @@ Exceptions:
 
 | Parameter | Type | Default | Description |
 | :-------- | :--- | :------ | :---------- |
-| `lang` | `str` | - | ISO 639-1 code of the language: `"ru"`, `"es"` |
+| `lang` | `str` | - | ISO 639-1 code of the language: `"ru"`, `"es"`, `"en"` ([Languages](languages.md)) |
 | `abbreviations` | `Iterable[str]` | `None` | [More abbreviations](#lists): words that keep a period after them |
 | `tokens` | `Iterable[str]` | `None` | [Strings that are one token each](#lists) |
 
@@ -40,7 +40,7 @@ The object keeps them read-only: `lang` is the code of the language, `abbreviati
 
 The rules of a language know the common abbreviations and the usual kinds of tokens; a text of a special field may need more.
 
-*   **Abbreviations** are words that keep a period after them: `"сущ"` or `"сущ."`, in any case. Such a word with its period is one token and ends a sentence as the abbreviations of the language do: [Russian](russian.md#sentence-abbreviations), [Spanish](spanish.md#sentence-abbreviations). The segmenter keeps them lowercase, without the period and the marks that the language leaves out of its lists.
+*   **Abbreviations** are words that keep a period after them: `"сущ"` or `"сущ."`, in any case. Such a word with its period is one token and ends a sentence as the abbreviations of the language do: [Russian](russian.md#sentence-abbreviations), [Spanish](spanish.md#sentence-abbreviations), [English](english.md#sentence-abbreviations). The segmenter keeps them lowercase, without the period and the marks that the language leaves out of its lists.
 *   **Tokens** are strings that are one token each, as written: `"C++"`, `"т.н."`. A string matches where a token would start and no letter or digit adjoins it; of several strings that match at one place, the longest wins. Such a token is one word.
 
 === "Code"
@@ -71,7 +71,7 @@ The rules of a language know the common abbreviations and the usual kinds of tok
 tokenize(text)
 ```
 
-The tokens of the text in order. Whitespace, control characters and the invisible characters - zero width space, byte order mark, and outside a word a soft hyphen, zero width (non-)joiner, word joiner and the marks of the direction of text - separate the tokens and are in none of them. How a language splits its text, see [Russian](russian.md) and [Spanish](spanish.md).
+The tokens of the text in order. Whitespace, control characters and the invisible characters - zero width space, byte order mark, and outside a word a soft hyphen, zero width (non-)joiner, word joiner and the marks of the direction of text - separate the tokens and are in none of them. How a language splits its text, see [Russian](russian.md), [Spanish](spanish.md) and [English](english.md).
 
 | Parameter | Type | Default | Description |
 | :-------- | :--- | :------ | :---------- |
@@ -102,7 +102,7 @@ The tokens of the text in order. Whitespace, control characters and the invisibl
 sentenize(text)
 ```
 
-The sentences of the text in order, each from the start of its first token to the end of its last one. A paragraph - the part of the text between blank lines - always starts a sentence; inside it, final marks, abbreviations, emoticons and line breaks end sentences by the rules of the language: [Russian](russian.md#sentences), [Spanish](spanish.md#sentences).
+The sentences of the text in order, each from the start of its first token to the end of its last one. A paragraph - the part of the text between blank lines - always starts a sentence; inside it, final marks, abbreviations, emoticons and line breaks end sentences by the rules of the language: [Russian](russian.md#sentences), [Spanish](spanish.md#sentences), [English](english.md#sentences).
 
 | Parameter | Type | Default | Description |
 | :-------- | :--- | :------ | :---------- |
@@ -136,7 +136,7 @@ The sentences of the text in order, each from the start of its first token to th
 segment(text)
 ```
 
-The [document](document.md) of the text: its tokens as `tokenize` gives them, their words, its sentences as `sentenize` gives them, its paragraphs and their lines. A token holds several words where the language writes them together: [Spanish](spanish.md#multiword) «del» is «de» and «el». The document keeps the text and gives the parts as views of it.
+The [document](document.md) of the text: its tokens as `tokenize` gives them, their words, its sentences as `sentenize` gives them, its paragraphs and their lines. A token holds several words where the language writes them together: [Spanish](spanish.md#multiword) «del» is «de» and «el», [English](english.md#multiword) «don't» is «do» and «n't». The document keeps the text and gives the parts as views of it.
 
 | Parameter | Type | Default | Description |
 | :-------- | :--- | :------ | :---------- |
@@ -289,7 +289,7 @@ A piece of a text with its position: `start` is the position of its first charac
 
 ## Rust
 
-The segmenter is the Rust crate `anyseg`, with every language behind a Cargo feature, on by default: `ru` (Russian) and `es` (Spanish). It has the same `Segmenter` with `tokenize`, `sentenize` and `segment`, and gives positions in bytes of the UTF-8 string. `segment_string` takes a `String` without copying it, `stream` gives the documents of a text read from a reader in pieces, as in Python, and `ConlluWriter` writes documents - the pieces of a long text - into one CoNLL-U, with the sentences numbered through them and the space after a paragraph cut by the length of a piece (`Piece::cut`, `ConlluWriter::cut_paragraph`).
+The segmenter is the Rust crate `anyseg`, with every language behind a Cargo feature, on by default: `ru` (Russian), `es` (Spanish) and `en` (English). It has the same `Segmenter` with `tokenize`, `sentenize` and `segment`, and gives positions in bytes of the UTF-8 string. `segment_string` takes a `String` without copying it, `stream` gives the documents of a text read from a reader in pieces, as in Python, and `ConlluWriter` writes documents - the pieces of a long text - into one CoNLL-U, with the sentences numbered through them and the space after a paragraph cut by the length of a piece (`Piece::cut`, `ConlluWriter::cut_paragraph`).
 
 ``` rust
 use anyseg::Segmenter;
