@@ -22,7 +22,7 @@
         
       
       
-      <link rel="icon" href="../assets/images/favicon.png">
+      <link rel="icon" href="../img/favicon.png">
       <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
@@ -61,7 +61,20 @@
 
     
     
-  </head>
+  
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Document - anySeg" />
+<meta property="og:description" content="Fast segmentation of text into tokens and sentences, written in Rust with a Python API" />
+<meta property="og:image" content="https://sergeyshk.github.io/anySeg/assets/images/social/document.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://sergeyshk.github.io/anySeg/document/" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:title" content="Document - anySeg" />
+<meta property="twitter:description" content="Fast segmentation of text into tokens and sentences, written in Rust with a Python API" />
+<meta property="twitter:image" content="https://sergeyshk.github.io/anySeg/assets/images/social/document.png" />
+</head>
   
   
     
@@ -734,6 +747,81 @@
   
   
   
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Languages
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Languages
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../languages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../russian/" class="md-nav__link">
         
@@ -754,9 +842,10 @@
     </li>
   
 
-    
-      
-      
+              
+            
+              
+                
   
   
   
@@ -778,6 +867,42 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../english/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    English
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1009,7 +1134,7 @@
 <p>A segmented text: its tokens, its words with the columns of <a href="https://universaldependencies.org/format.html">CoNLL-U</a>, its sentences, its paragraphs and their lines. A document comes from <a href="../segmenter/#segment"><code>Segmenter.segment</code></a>, from <a href="#from_tokens"><code>Document.from_tokens</code></a> or from <a href="#read_conllu"><code>read_conllu</code></a>.</p>
 <ul>
 <li>The text is never changed: tokens, sentences, paragraphs and lines are its spans, with positions in the characters of the Python string.</li>
-<li>A token holds one word or, for a multiword token, several (<a href="../spanish/#multiword">Spanish</a> «del» is «de» + «el»). The segmenter gives them where the language joins words in one token.</li>
+<li>A token holds one word or, for a multiword token, several (<a href="../spanish/#multiword">Spanish</a> «del» is «de» + «el», <a href="../english/#multiword">English</a> «don't» is «do» + «n't»). The segmenter gives them where the language joins words in one token.</li>
 <li>Sentences hold whole tokens, paragraphs - the parts of the text between blank lines - hold whole sentences, and lines are those of the paragraphs.</li>
 <li>Words have the columns of CoNLL-U, empty until set; <a href="#set_columns"><code>set_columns</code></a> is the only change of a document, so a document can be shared between threads. Other words or sentences make a new document: <a href="#with_words"><code>with_words</code></a>, <a href="#with_sentences"><code>with_sentences</code></a>, and so does a part of the text: <a href="#slice"><code>slice</code></a>. A document can be pickled with its columns, to go to another process; its tokens, words and other <a href="#parts-of-a-document">parts</a> cannot.</li>
 </ul>
@@ -1745,7 +1870,7 @@
       
       
     
-    <a href="https://www.linkedin.com/in/kouki91/" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
+    <a href="https://www.linkedin.com/in/sshkarin/" target="_blank" rel="noopener" title="www.linkedin.com" class="md-social__link">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M416 32H31.9C14.3 32 0 46.5 0 64.3v383.4C0 465.5 14.3 480 31.9 480H416c17.6 0 32-14.5 32-32.3V64.3c0-17.8-14.4-32.3-32-32.3M135.4 416H69V202.2h66.5V416zM102.2 96a38.5 38.5 0 1 1 0 77 38.5 38.5 0 1 1 0-77m282.1 320h-66.4V312c0-24.8-.5-56.7-34.5-56.7-34.6 0-39.9 27-39.9 54.9V416h-66.4V202.2h63.7v29.2h.9c8.9-16.8 30.6-34.5 62.9-34.5 67.2 0 79.7 44.3 79.7 101.9z"/></svg>
     </a>
   
