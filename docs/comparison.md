@@ -273,7 +273,7 @@ F1 of the positions of the sentence ends.
 
 | Tool | EWT | GUM | PUD |
 | :-- | --: | --: | --: |
-| **anySeg 0.7** | 93.28 | 98.20 | **99.90** |
+| **anySeg 0.7** | 93.28 | 98.27 | **99.90** |
 | NLTK 3.10.4, Punkt | 80.27 | 92.41 | 99.50 |
 | spaCy 3.8.16, `en` with `sentencizer` | 79.27 | 91.61 | 96.80 |
 | spaCy, `en_core_web_sm` with `senter` * | 65.47 | 80.70 | 91.73 |
@@ -301,7 +301,7 @@ F1 of the CoNLL 2018 script: a sentence counts when both of its ends match, so t
 
 | Tool | EWT | GUM | PUD |
 | :-- | --: | --: | --: |
-| **anySeg 0.7** | 85.08 | **95.99** | **99.70** |
+| **anySeg 0.7** | 85.08 | **96.06** | **99.70** |
 | NLTK 3.10.4 | 61.77 | 83.98 | 98.61 |
 | spaCy 3.8.16, `en` | 60.02 | 83.15 | 93.61 |
 | syntok 1.4.4 | 78.11 | 94.27 | 99.40 |
