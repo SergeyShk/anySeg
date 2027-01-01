@@ -493,7 +493,7 @@ fn document(sentences: &[Block<'_>]) -> Result<Document, ConlluError> {
     verbatim.comments = verbatim.comments.finished();
     Ok(Document {
         text,
-        tokens: tokens.as_slice().to_vec(),
+        tokens: tokens.to_vec(),
         token_words: token_words.as_slice().into(),
         word_tokens: word_tokens.as_slice().into(),
         forms: forms.finished(),
@@ -504,11 +504,11 @@ fn document(sentences: &[Block<'_>]) -> Result<Document, ConlluError> {
         heads: if heads.iter().all(Option::is_none) {
             Vec::new()
         } else {
-            heads.as_slice().to_vec()
+            heads.to_vec()
         },
         sentence_tokens,
         paragraph_sentences,
-        lines: lines.as_slice().to_vec(),
+        lines: lines.to_vec(),
         verbatim: Some(Box::new(verbatim)),
     })
 }

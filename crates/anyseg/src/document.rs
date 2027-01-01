@@ -132,7 +132,7 @@ impl Error for DocumentError {}
 /// in place leaves the rest of a large block that some allocators do not reuse (macOS)
 fn fitted<T: Copy>(vector: Vec<T>) -> Vec<T> {
     if vector.capacity() > vector.len() {
-        vector.as_slice().to_vec()
+        vector.to_vec()
     } else {
         vector
     }
